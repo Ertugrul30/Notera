@@ -99,6 +99,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,6 +131,7 @@ import com.inknote.app.ui.components.NoteraSnackbarHost
 import com.inknote.app.ui.theme.KalemtiTheme
 import com.inknote.app.viewmodel.HomeNoteFilter
 import com.inknote.app.viewmodel.HomeViewModel
+import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -218,6 +220,7 @@ fun HomeScreen(
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                "application/json",
                 "text/plain"
             )
         )
@@ -629,7 +632,7 @@ fun HomeScreen(
     pinDialogMode?.let { mode ->
         NotebookPinDialog(
             isCreateMode = mode == "CREATE",
-            expectedPin = uiState.notebookLockPin,
+            onVerifyPin = { enteredPin -> viewModel.verifyNotebookPin(enteredPin) },
             onPinConfirmed = { enteredPin ->
                 if (mode == "CREATE") {
                     viewModel.setNotebookLockPin(enteredPin)
@@ -877,7 +880,7 @@ private fun GoogleTopSearchPillBar(
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.UploadFile,
-                        contentDescription = "PDF / Office İçe Aktar",
+                        contentDescription = "PDF / Office / Açık Not İçe Aktar",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -2049,12 +2052,14 @@ private fun formatShortDate(ms: Long): String {
 @Composable
 private fun NotebookPinDialog(
     isCreateMode: Boolean,
-    expectedPin: String?,
+    onVerifyPin: suspend (String) -> Boolean,
     onPinConfirmed: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     var pinInput by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
+    var isVerifying by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2092,6 +2097,7 @@ private fun NotebookPinDialog(
                     },
                     label = { Text("4 Haneli PIN") },
                     singleLine = true,
+                    enabled = !isVerifying,
                     visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                     isError = errorText != null,
                     shape = RoundedCornerShape(16.dp),
@@ -2108,21 +2114,35 @@ private fun NotebookPinDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = pinInput.length == 4,
+                enabled = pinInput.length == 4 && !isVerifying,
                 onClick = {
-                    if (isCreateMode || com.inknote.app.security.PinSecurity.verifyPin(pinInput, expectedPin)) {
+                    if (isCreateMode) {
                         onPinConfirmed(pinInput)
                     } else {
-                        errorText = "PIN hatalı, tekrar deneyin."
-                        pinInput = ""
+                        isVerifying = true
+                        errorText = null
+                        scope.launch {
+                            val verified = onVerifyPin(pinInput)
+                            isVerifying = false
+                            if (verified) {
+                                onPinConfirmed(pinInput)
+                            } else {
+                                errorText = "PIN hatalı, tekrar deneyin."
+                                pinInput = ""
+                            }
+                        }
                     }
                 }
             ) {
-                Text(if (isCreateMode) "PIN'i Kaydet" else "Kilidi Aç")
+                Text(
+                    if (isVerifying) "Doğrulanıyor..."
+                    else if (isCreateMode) "PIN'i Kaydet"
+                    else "Kilidi Aç"
+                )
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Vazgeç") }
+            TextButton(enabled = !isVerifying, onClick = onDismiss) { Text("Vazgeç") }
         }
     )
 }

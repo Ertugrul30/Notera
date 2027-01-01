@@ -69,6 +69,11 @@ enum class NoteExportFormat(
         title = "Notera Dosyası (.notera)",
         subtitle = "Tüm katmanlar ve çizimler yeniden düzenlenebilir özel proje/yedek formatı",
         icon = Icons.Rounded.FolderZip
+    ),
+    OPEN_NOTE_JSON(
+        title = "Açık Not (.ink.json)",
+        subtitle = "Sürümlü, insan-okur açık JSON formatı; Locus ve diğer araçlarla taşınabilir",
+        icon = Icons.Rounded.Description
     )
 }
 
@@ -83,7 +88,7 @@ data class ExportNoteConfig(
 /**
  * Google Material Design 3 Gelişmiş Dışa Aktarma Penceresi:
  * - Dosya adı düzenleme
- * - 4 dışa aktarma formatı (Standart PDF, Görsel PDF, Görseller, .notera Proje Dosyası)
+ * - 5 dışa aktarma formatı (Standart PDF, Görsel PDF, Görseller, .notera Proje Dosyası, .ink.json Açık Not)
  * - Sayfa aralığı seçimi (Tüm Sayfalar veya Özel Aralık)
  */
 @Composable
@@ -201,8 +206,11 @@ fun ExportNoteDialog(
                     }
                 }
 
-                // 3. Sayfa Aralığı (Çoklu sayfa ve .notera dışındaki formatlar için)
-                if (safeTotal > 1 && selectedFormat != NoteExportFormat.NOTERA_PROJECT) {
+                // 3. Sayfa Aralığı (Çoklu sayfa ve tam proje dışa aktarımları dışındaki formatlar için)
+                if (safeTotal > 1 &&
+                    selectedFormat != NoteExportFormat.NOTERA_PROJECT &&
+                    selectedFormat != NoteExportFormat.OPEN_NOTE_JSON
+                ) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(

@@ -18,6 +18,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import com.inknote.app.data.entity.NotePageEntity
 import com.inknote.app.data.repository.NoteRepository
+import com.inknote.app.model.AppFontOption
 import com.inknote.app.model.CanvasLayer
 import com.inknote.app.model.PageBackgroundImage
 import com.inknote.app.model.PageFormat
@@ -55,7 +56,8 @@ object DocumentImportManager {
         "application/pdf",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/json"
     )
 
     suspend fun importDocument(
@@ -70,6 +72,10 @@ object DocumentImportManager {
             val mimeType = appContext.contentResolver.getType(uri).orEmpty()
             val ext = displayName.substringAfterLast('.', "").lowercase()
             val cleanTitle = displayName.substringBeforeLast('.').ifBlank { "İçe Aktarılan Belge" }
+
+            if (ext == "json" || mimeType.contains("json", ignoreCase = true)) {
+                return@runCatching importOpenNote(appContext, uri, displayName, notebookId, repository)
+            }
 
             // 1. Orijinal belgeyi uygulama içi yerel klasöre kopyala
             val docsDir = File(appContext.filesDir, "imported_docs").apply { mkdirs() }
@@ -134,6 +140,66 @@ object DocumentImportManager {
         val pageFormat: PageFormat,
         val backgroundImages: List<PageBackgroundImage>
     )
+
+    private suspend fun importOpenNote(
+        context: Context,
+        uri: Uri,
+        displayName: String,
+        notebookId: String?,
+        repository: NoteRepository
+    ): NotePageEntity {
+        val raw = context.contentResolver.openInputStream(uri)
+            ?.bufferedReader(Charsets.UTF_8)
+            ?.use { it.readText() }
+            ?: error("Seçilen dosya okunamadı.")
+        val data = OpenNoteFormat.importDocument(raw).getOrElse { failure ->
+            throw IllegalArgumentException(failure.message ?: "Açık not dosyası okunamadı.", failure)
+        }
+        val fallbackTitle = displayName
+            .removeSuffix(OpenNoteFormat.FILE_EXTENSION)
+            .removeSuffix(".json")
+            .ifBlank { "İçe Aktarılan Not" }
+        val title = data.title.ifBlank { fallbackTitle }
+        val created = repository.createNewNote(
+            notebookId = notebookId,
+            title = title,
+            pageFormat = data.pageFormat,
+            paperStyle = data.paperStyle,
+            paperTheme = data.paperTheme,
+            pageCount = data.pageCount,
+            layers = data.layers,
+            backgroundImages = data.backgroundImages
+        )
+        repository.saveNoteContent(
+            noteId = created.id,
+            notebookId = created.notebookId,
+            title = title,
+            pageFormat = data.pageFormat,
+            pageCount = data.pageCount,
+            paperStyle = data.paperStyle,
+            paperTheme = data.paperTheme,
+            paperSpacing = data.paperSpacing,
+            customLineSpacingDp = data.customLineSpacingDp,
+            showMarginLine = data.showMarginLine,
+            strokes = data.strokes,
+            textBlocks = data.textBlocks,
+            layers = data.layers,
+            backgroundImages = data.backgroundImages,
+            images = data.images,
+            shapes = data.shapes,
+            stickers = data.stickers,
+            tapes = data.tapes,
+            audioRecordings = data.audioRecordings,
+            audioFilePath = data.audioFilePath,
+            recognizedIndexText = data.textBlocks.joinToString(" ") { it.text },
+            availableFonts = AppFontOption.BuiltInFonts,
+            sourceCanvasWidth = data.sourceCanvasWidth,
+            sourceCanvasHeight = data.sourceCanvasHeight,
+            sourceDensity = data.sourceDensity,
+            regenerateThumbnail = true
+        )
+        return repository.getNoteById(created.id) ?: created
+    }
 
     // --- 1. PDF İçe Aktarma (Android PdfRenderer) ---
 
