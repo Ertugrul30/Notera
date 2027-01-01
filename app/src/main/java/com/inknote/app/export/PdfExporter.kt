@@ -399,6 +399,22 @@ object PdfExporter {
         outFile
     }
 
+    /**
+     * Writes the versioned open note JSON (`.ink.json`) into the app export cache
+     * so it can be shared or imported by other tools.
+     */
+    fun exportOpenNoteJson(
+        context: Context,
+        fileName: String,
+        jsonPayload: String
+    ): Result<File> = runCatching {
+        val exportDir = File(context.cacheDir, EXPORT_DIR).apply { mkdirs() }
+        val safeName = sanitizeFileName(fileName)
+        val outFile = File(exportDir, "$safeName${OpenNoteFormat.FILE_EXTENSION}")
+        outFile.writeText(jsonPayload, Charsets.UTF_8)
+        outFile
+    }
+
     fun shareFile(
         context: Context,
         file: File,

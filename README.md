@@ -8,7 +8,7 @@ Notera is a local-first handwriting and note-taking app for Android tablets, bui
 - Notebooks, layers, page formats, templates, selection/lasso tools, stickers, and study tapes
 - Turkish handwriting recognition with ML Kit Digital Ink, plus text recognition and document scanning
 - Audio recording synced with notes
-- PDF and image export, full ZIP backup, and optional Google Drive backup
+- PDF and image export, versioned open note format (`.ink.json`) export/import, full ZIP backup, and optional Google Drive backup
 - In-app update checks against GitHub Releases
 
 ## Requirements
@@ -58,7 +58,7 @@ CI runs unit tests and builds the debug APK for every pull request and push to `
 app/src/main/java/com/inknote/app/
 ├── audio/         Audio recording and note synchronization
 ├── data/          Room database, entities, DAOs, repository, serialization, preferences
-├── export/        PDF, backup, Google Drive, image, and document import/export
+├── export/        PDF, backup, Google Drive, open note format, image, and document import/export
 ├── model/         Strokes, shapes, layers, stickers, tapes, and canvas models
 ├── recognition/   ML Kit handwriting recognition, OCR, and document scanning
 ├── security/      Notebook PIN hashing and verification

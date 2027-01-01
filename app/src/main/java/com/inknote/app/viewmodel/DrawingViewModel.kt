@@ -15,6 +15,7 @@ import com.inknote.app.data.preferences.NoteStickyNote
 import com.inknote.app.data.preferences.SettingsDataStore
 import com.inknote.app.data.repository.NoteRepository
 import com.inknote.app.data.serializer.NoteContentSerializer
+import com.inknote.app.export.OpenNoteFormat
 import com.inknote.app.export.PdfExporter
 import com.inknote.app.export.SimpleImageManager
 import com.inknote.app.model.AppFontOption
@@ -2924,6 +2925,33 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
                         }.toString(2)
                         PdfExporter.exportNoteraProject(appContext, config.fileName, payload)
                     }
+                    com.inknote.app.ui.components.NoteExportFormat.OPEN_NOTE_JSON -> {
+                        val payload = OpenNoteFormat.encodeJson(
+                            title = config.fileName,
+                            pageFormat = state.pageFormat,
+                            pageCount = state.pageCount,
+                            paperStyle = state.paperStyle,
+                            paperTheme = state.paperTheme,
+                            paperSpacing = state.paperSpacing,
+                            customLineSpacingDp = state.customLineSpacingDp,
+                            showMarginLine = state.showMarginLine,
+                            sourceCanvasWidth = currentCanvasWidthPx,
+                            sourceCanvasHeight = currentCanvasHeightPx,
+                            sourceDensity = currentScreenDensity,
+                            layers = state.layers,
+                            strokes = state.strokes,
+                            textBlocks = state.textBlocks,
+                            images = state.images,
+                            shapes = state.shapes,
+                            stickers = state.stickers,
+                            tapes = state.tapes,
+                            backgroundImages = state.backgroundImages,
+                            audioRecordings = state.audioRecordings,
+                            audioFilePath = state.audioState.activeAudioFilePath
+                                ?: state.audioRecordings.firstOrNull()?.filePath
+                        )
+                        PdfExporter.exportOpenNoteJson(appContext, config.fileName, payload)
+                    }
                 }
             }
             _uiState.update { it.copy(isExportingPdf = false) }
@@ -2934,6 +2962,7 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
                     com.inknote.app.ui.components.NoteExportFormat.IMAGES ->
                         if (outFile.extension.equals("zip", ignoreCase = true)) "application/zip" else "image/png"
                     com.inknote.app.ui.components.NoteExportFormat.NOTERA_PROJECT -> "application/octet-stream"
+                    com.inknote.app.ui.components.NoteExportFormat.OPEN_NOTE_JSON -> OpenNoteFormat.MIME_TYPE
                 }
                 PdfExporter.shareFile(
                     context = activityContext,

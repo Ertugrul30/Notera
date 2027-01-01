@@ -220,6 +220,7 @@ fun HomeScreen(
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                "application/json",
                 "text/plain"
             )
         )
@@ -879,7 +880,7 @@ private fun GoogleTopSearchPillBar(
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.UploadFile,
-                        contentDescription = "PDF / Office İçe Aktar",
+                        contentDescription = "PDF / Office / Açık Not İçe Aktar",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
