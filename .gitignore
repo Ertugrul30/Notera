@@ -1,0 +1,29 @@
+# Signing secrets (never commit!)
+keystore.properties
+keystore/
+*.jks
+*.keystore
+
+# Local & environment files
+local.properties
+.env
+.env.*
+
+# Build & Gradle caches
+.gradle/
+.kotlin/
+build/
+app/build/
+.cxx/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

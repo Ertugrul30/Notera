@@ -1,0 +1,54 @@
+<resources>
+    <string name="app_name">Notera</string>
+    <string name="tool_pen">Kalem</string>
+    <string name="tool_eraser">Silgi</string>
+    <string name="tool_stylus_only">Sadece Kalemle Çiz</string>
+    <string name="action_undo">Geri Al</string>
+    <string name="action_redo">Yinele</string>
+    <string name="action_clear">Sayfayı Temizle</string>
+    <string name="clear_dialog_title">Sayfayı Temizle</string>
+    <string name="clear_dialog_message">Tuvaldeki tüm el yazıları ve metinler silinecek. Bu işlem Geri Al ile kurtarılabilir. Devam etmek istiyor musunuz?</string>
+    <string name="clear_dialog_confirm">Temizle</string>
+    <string name="clear_dialog_cancel">Vazgeç</string>
+    <string name="page_settings_title">Sayfa Ayarları</string>
+    <string name="page_settings_style">Kağıt Stili</string>
+    <string name="page_settings_theme">Kağıt Rengi</string>
+    <string name="page_settings_spacing">Satır / Kare Aralığı</string>
+    <string name="page_settings_margin_line">Sol Kenar Çizgisi</string>
+
+    <!-- 3. Aşama: El Yazısı Tanıma ve Özel Font -->
+    <string name="tool_auto_convert">Oto-Font (A→A)</string>
+    <string name="tool_convert_now">Metne Çevir</string>
+    <string name="tool_font_picker">Font Seç</string>
+    <string name="font_import_custom">Özel .ttf Font Yükle…</string>
+    <string name="model_downloading">Türkçe el yazısı modeli indiriliyor…</string>
+    <string name="model_download_error">Türkçe model indirilemedi. İnternet bağlantısını kontrol edin.</string>
+    <string name="model_retry">Tekrar Dene</string>
+    <string name="edit_text_dialog_title">Metni Düzenle</string>
+    <string name="edit_text_save">Kaydet</string>
+    <string name="edit_text_delete">Sil</string>
+    <string name="edit_text_cancel">Vazgeç</string>
+
+    <!-- 4. Aşama: Defterler, Notlar ve PDF Dışa Aktarma -->
+    <string name="home_all_notebooks">Tümü</string>
+    <string name="home_new_notebook">Yeni Defter</string>
+    <string name="home_new_note">Yeni Not</string>
+    <string name="home_search_hint">Not başlığı veya metin ara…</string>
+    <string name="home_empty_title">Henüz not yok</string>
+    <string name="home_empty_subtitle">Sağ alttaki + butonuna dokunarak ilk el yazısı notunu oluştur.</string>
+    <string name="notebook_dialog_new_title">Yeni Defter Oluştur</string>
+    <string name="notebook_dialog_edit_title">Defteri Düzenle</string>
+    <string name="notebook_name_label">Defter Adı</string>
+    <string name="notebook_cover_color">Kapak Rengi</string>
+    <string name="notebook_delete_title">Defteri Sil</string>
+    <string name="notebook_delete_message">Bu defter ve içindeki tüm not sayfaları kalıcı olarak silinecek. Devam etmek istiyor musunuz?</string>
+    <string name="note_delete_title">Notu Sil</string>
+    <string name="note_delete_message">Bu not sayfası kalıcı olarak silinecek. Devam etmek istiyor musunuz?</string>
+    <string name="editor_back">Geri</string>
+    <string name="editor_export_pdf">PDF Dışa Aktar</string>
+    <string name="editor_rename_note_title">Not Başlığını Düzenle</string>
+    <string name="editor_untitled_note">Adsız Not</string>
+    <string name="editor_saved">Kaydedildi</string>
+    <string name="editor_saving">Kaydediliyor…</string>
+    <string name="pdf_share_chooser">PDF olarak paylaş</string>
+</resources>
