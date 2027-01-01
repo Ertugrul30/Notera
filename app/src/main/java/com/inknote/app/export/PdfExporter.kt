@@ -20,6 +20,7 @@ import com.inknote.app.model.PageFormat
 import com.inknote.app.model.PaperSpacing
 import com.inknote.app.model.PaperStyle
 import com.inknote.app.model.PaperTheme
+import com.inknote.app.util.runCatchingLogged
 import java.io.File
 import java.io.FileOutputStream
 
@@ -29,6 +30,8 @@ import java.io.FileOutputStream
  * üzerinden paylaşım menüsünü açan sınıf.
  */
 object PdfExporter {
+
+    private const val TAG = "PdfExporter"
 
     // Standart A4 PDF (72 DPI: 595x842 pt) — hem vektörel keskinlik hem kompakt dosya boyutu!
     private const val A4_WIDTH = 595
@@ -61,7 +64,7 @@ object PdfExporter {
         availableFonts: List<AppFontOption>,
         pageIndices: List<Int>? = null,
         asImagePdf: Boolean = false
-    ): Result<File> = runCatching {
+    ): Result<File> = runCatchingLogged(TAG, "exportToPdf($noteTitle)") {
         val document = PdfDocument()
         try {
             val totalPages = if (pageFormat.isBounded) pageCount.coerceAtLeast(1) else 1
@@ -230,7 +233,7 @@ object PdfExporter {
         backgroundImages: List<PageBackgroundImage>,
         availableFonts: List<AppFontOption>,
         transparentBackground: Boolean = false
-    ): Result<File> = runCatching {
+    ): Result<File> = runCatchingLogged(TAG, "exportToPng($noteTitle, page=$pageIndex)") {
         val outWidth = if (pageFormat == PageFormat.WIDESCREEN_16_9) 1920 else A4_WIDTH
         val outHeight = if (pageFormat == PageFormat.WIDESCREEN_16_9) 1080 else A4_HEIGHT
         val bitmap = Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888)
@@ -309,7 +312,7 @@ object PdfExporter {
         layers: List<CanvasLayer>,
         backgroundImages: List<PageBackgroundImage>,
         availableFonts: List<AppFontOption>
-    ): Result<File> = runCatching {
+    ): Result<File> = runCatchingLogged(TAG, "exportPagesToImagesZip($fileName)") {
         val safeIndices = pageIndices.distinct().sorted().ifEmpty { listOf(0) }
         if (safeIndices.size == 1) {
             return exportToPng(
@@ -391,7 +394,7 @@ object PdfExporter {
         context: Context,
         fileName: String,
         jsonPayload: String
-    ): Result<File> = runCatching {
+    ): Result<File> = runCatchingLogged(TAG, "exportNoteraProject($fileName)") {
         val exportDir = File(context.cacheDir, EXPORT_DIR).apply { mkdirs() }
         val safeName = sanitizeFileName(fileName)
         val outFile = File(exportDir, "$safeName.notera")

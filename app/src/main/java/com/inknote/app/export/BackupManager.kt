@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
 import com.inknote.app.data.InkNoteDatabase
+import com.inknote.app.util.runCatchingLogged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
@@ -26,6 +27,8 @@ import java.util.zip.ZipOutputStream
  */
 object BackupManager {
 
+    private const val TAG = "BackupManager"
+
     private val BACKUP_SUBDIRS = listOf(
         "imported_docs",
         "page_backgrounds",
@@ -41,7 +44,7 @@ object BackupManager {
      * Tüm uygulama verilerini tek bir `.zip` arşivine paketler ve dosya yolunu döndürür.
      */
     suspend fun exportFullBackupZip(context: Context): Result<File> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingLogged(TAG, "Tam yedek dışa aktarma") {
             val appContext = context.applicationContext
             // Veritabanı WAL değişikliklerini ana .db dosyasına boşaltmak için kapat
             InkNoteDatabase.closeInstance()
@@ -106,7 +109,7 @@ object BackupManager {
      */
     suspend fun restoreFromBackupZip(context: Context, zipUri: Uri): Result<Unit> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingLogged(TAG, "URI üzerinden yedek geri yükleme") {
                 val appContext = context.applicationContext
                 InkNoteDatabase.closeInstance()
 
@@ -167,7 +170,7 @@ object BackupManager {
      */
     suspend fun restoreFromBackupFile(context: Context, zipFile: File): Result<Unit> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingLogged(TAG, "Yerel dosyadan yedek geri yükleme (${zipFile.name})") {
                 val appContext = context.applicationContext
                 InkNoteDatabase.closeInstance()
 

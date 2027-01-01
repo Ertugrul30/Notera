@@ -16,6 +16,7 @@ import com.inknote.app.model.PenType
 import com.inknote.app.model.ShapeType
 import com.inknote.app.model.StickerType
 import com.inknote.app.model.StrokePoint
+import com.inknote.app.util.runCatchingLogged
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -32,6 +33,7 @@ import java.util.zip.GZIPOutputStream
  */
 object NoteContentSerializer {
 
+    private const val TAG = "NoteContentSerializer"
     private const val GZIP_PREFIX = "GZ1:"
     private const val GZIP_MIN_CHARS = 2048
 
@@ -44,7 +46,7 @@ object NoteContentSerializer {
 
     internal fun compressIfBeneficial(rawJson: String): String {
         if (rawJson.length < GZIP_MIN_CHARS) return rawJson
-        return runCatching {
+        return runCatchingLogged(TAG, "GZIP sıkıştırma") {
             val out = ByteArrayOutputStream()
             GZIPOutputStream(out).use { gz ->
                 gz.write(rawJson.toByteArray(Charsets.UTF_8))
@@ -56,7 +58,7 @@ object NoteContentSerializer {
 
     internal fun decompressIfNeeded(stored: String): String {
         if (!stored.startsWith(GZIP_PREFIX)) return stored
-        return runCatching {
+        return runCatchingLogged(TAG, "GZIP açma") {
             val compressed = Base64.getDecoder().decode(stored.substring(GZIP_PREFIX.length))
             GZIPInputStream(ByteArrayInputStream(compressed)).use { gz ->
                 gz.readBytes().toString(Charsets.UTF_8)
@@ -99,7 +101,7 @@ object NoteContentSerializer {
         if (rawJson.isBlank() || rawJson == "[]") return emptyList()
         val unpacked = decompressIfNeeded(rawJson)
         if (unpacked.isBlank() || unpacked == "[]") return emptyList()
-        return runCatching {
+        return runCatchingLogged(TAG, "decodeStrokes") {
             json.decodeFromString<List<DrawingStrokeDto>>(unpacked).map { dto ->
                 DrawingStroke(
                     id = dto.id,
@@ -148,7 +150,7 @@ object NoteContentSerializer {
 
     fun decodeTapes(rawJson: String): List<NoteTape> {
         if (rawJson.isBlank() || rawJson == "[]") return emptyList()
-        return runCatching {
+        return runCatchingLogged(TAG, "decodeTapes") {
             json.decodeFromString<List<NoteTapeDto>>(rawJson).map { dto ->
                 NoteTape(
                     id = dto.id,
@@ -192,7 +194,7 @@ object NoteContentSerializer {
 
     fun decodeTextBlocks(rawJson: String): List<ConvertedTextBlock> {
         if (rawJson.isBlank() || rawJson == "[]") return emptyList()
-        return runCatching {
+        return runCatchingLogged(TAG, "decodeTextBlocks") {
             json.decodeFromString<List<ConvertedTextBlockDto>>(rawJson).map { dto ->
                 ConvertedTextBlock(
                     id = dto.id,
@@ -234,7 +236,7 @@ object NoteContentSerializer {
 
     fun decodeLayers(rawJson: String): List<CanvasLayer> {
         if (rawJson.isBlank() || rawJson == "[]") return listOf(CanvasLayer.defaultLayer())
-        val decoded = runCatching {
+        val decoded = runCatchingLogged(TAG, "decodeLayers") {
             json.decodeFromString<List<CanvasLayerDto>>(rawJson).map { dto ->
                 CanvasLayer(
                     id = dto.id,
@@ -257,7 +259,7 @@ object NoteContentSerializer {
 
     fun decodeBackgroundImages(rawJson: String): List<PageBackgroundImage> {
         if (rawJson.isBlank() || rawJson == "[]") return emptyList()
-        return runCatching {
+        return runCatchingLogged(TAG, "decodeBackgroundImages") {
             json.decodeFromString<List<PageBackgroundImageDto>>(rawJson).map {
                 PageBackgroundImage(it.pageIndex, it.imagePath)
             }
@@ -286,7 +288,7 @@ object NoteContentSerializer {
 
     fun decodeImages(rawJson: String): List<NoteImage> {
         if (rawJson.isBlank() || rawJson == "[]") return emptyList()
-        return runCatching {
+        return runCatchingLogged(TAG, "decodeImages") {
             json.decodeFromString<List<NoteImageDto>>(rawJson).mapNotNull { dto ->
                 if (dto.filePath.isBlank()) return@mapNotNull null
                 NoteImage(
@@ -330,7 +332,7 @@ object NoteContentSerializer {
 
     fun decodeShapes(rawJson: String): List<NoteShape> {
         if (rawJson.isBlank() || rawJson == "[]") return emptyList()
-        return runCatching {
+        return runCatchingLogged(TAG, "decodeShapes") {
             json.decodeFromString<List<NoteShapeDto>>(rawJson).map { dto ->
                 NoteShape(
                     id = dto.id,
@@ -373,7 +375,7 @@ object NoteContentSerializer {
 
     fun decodeStickers(rawJson: String): List<NoteSticker> {
         if (rawJson.isBlank() || rawJson == "[]") return emptyList()
-        return runCatching {
+        return runCatchingLogged(TAG, "decodeStickers") {
             json.decodeFromString<List<NoteStickerDto>>(rawJson).map { dto ->
                 val type = runCatching { StickerType.valueOf(dto.type) }.getOrDefault(StickerType.STAR)
                 NoteSticker(
@@ -401,7 +403,7 @@ object NoteContentSerializer {
 
     fun decodeAudioRecordings(rawJson: String): List<AudioRecordingItem> {
         if (rawJson.isBlank() || rawJson == "[]") return emptyList()
-        return runCatching {
+        return runCatchingLogged(TAG, "decodeAudioRecordings") {
             json.decodeFromString<List<AudioRecordingDto>>(rawJson).map {
                 AudioRecordingItem(it.id, it.title, it.filePath, it.durationMs, it.createdAt)
             }

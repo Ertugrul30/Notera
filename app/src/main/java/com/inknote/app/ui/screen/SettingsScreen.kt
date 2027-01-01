@@ -506,7 +506,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showLicensesDialog = false },
             shape = RoundedCornerShape(28.dp),
-            title = { Text("Açık Kaynak Lisansları", fontWeight = FontWeight.SemiBold) },
+            title = { Text(stringResource(R.string.settings_open_source_licenses), fontWeight = FontWeight.SemiBold) },
             text = {
                 Text(
                     text = "• Jetpack Compose, Material 3, Room, DataStore & Navigation (Apache 2.0)\n" +
@@ -518,7 +518,7 @@ fun SettingsScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = { showLicensesDialog = false }) { Text("Kapat") }
+                TextButton(onClick = { showLicensesDialog = false }) { Text(stringResource(R.string.action_close)) }
             }
         )
     }
@@ -800,7 +800,7 @@ private fun AppearanceDetailContent(
         AlertDialog(
             onDismissRequest = { showSplashStyleDialog = false },
             shape = RoundedCornerShape(28.dp),
-            title = { Text("Başlangıç Animasyonu Stili", fontWeight = FontWeight.SemiBold) },
+            title = { Text(stringResource(R.string.settings_splash_style_title), fontWeight = FontWeight.SemiBold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     com.inknote.app.data.preferences.StartupAnimationStyle.entries.forEach { st ->
@@ -845,7 +845,7 @@ private fun AppearanceDetailContent(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showSplashStyleDialog = false }) { Text("Kapat") }
+                TextButton(onClick = { showSplashStyleDialog = false }) { Text(stringResource(R.string.action_close)) }
             }
         )
     }
@@ -869,7 +869,7 @@ private fun AppearanceDetailContent(
         AlertDialog(
             onDismissRequest = { showAccentDialog = false },
             shape = RoundedCornerShape(28.dp),
-            title = { Text("Özel Renk Teması", fontWeight = FontWeight.SemiBold) },
+            title = { Text(stringResource(R.string.settings_custom_theme_title), fontWeight = FontWeight.SemiBold) },
             text = {
                 Column(
                     modifier = Modifier
@@ -892,7 +892,7 @@ private fun AppearanceDetailContent(
                         showAccentDialog = false
                     }
                 ) {
-                    Text("Uygula", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.action_apply), fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
@@ -904,10 +904,10 @@ private fun AppearanceDetailContent(
                             showAccentDialog = false
                         }
                     ) {
-                        Text("Varsayılan")
+                        Text(stringResource(R.string.action_default))
                     }
                     TextButton(onClick = { showAccentDialog = false }) {
-                        Text("İptal")
+                        Text(stringResource(R.string.action_cancel))
                     }
                 }
             }
@@ -918,7 +918,7 @@ private fun AppearanceDetailContent(
         AlertDialog(
             onDismissRequest = { showPaperDialog = false },
             shape = RoundedCornerShape(28.dp),
-            title = { Text("Varsayılan Kağıt Şablonu", fontWeight = FontWeight.SemiBold) },
+            title = { Text(stringResource(R.string.settings_default_paper_title), fontWeight = FontWeight.SemiBold) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -948,7 +948,7 @@ private fun AppearanceDetailContent(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showPaperDialog = false }) { Text("Kapat") }
+                TextButton(onClick = { showPaperDialog = false }) { Text(stringResource(R.string.action_close)) }
             }
         )
     }
@@ -1532,7 +1532,7 @@ private fun LiveStylusPressureTestPad(
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                     ) {
-                        Text("Temizle", style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.clear_dialog_confirm), style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -1733,7 +1733,7 @@ private fun HandwritingDetailContent(
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Cihazdan .ttf Font Ekle", fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.settings_add_ttf_from_device), fontWeight = FontWeight.Medium)
             }
         }
 
@@ -1774,14 +1774,14 @@ private fun HandwritingDetailContent(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Box(Modifier.size(8.dp).clip(CircleShape).background(readyFg))
-                                Text("Hazır", style = MaterialTheme.typography.labelLarge, color = readyFg, fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.settings_model_ready), style = MaterialTheme.typography.labelLarge, color = readyFg, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                     RecognitionModelState.Downloading, RecognitionModelState.Checking -> {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Text("Türkçe model indiriliyor…", style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.settings_model_downloading), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                     else -> {
@@ -1792,7 +1792,7 @@ private fun HandwritingDetailContent(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(16.dp))
-                                Text("Yüklü değil", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onErrorContainer)
+                                Text(stringResource(R.string.settings_model_not_installed), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onErrorContainer)
                             }
                         }
                     }
@@ -1803,7 +1803,7 @@ private fun HandwritingDetailContent(
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.filledTonalButtonColors()
                 ) {
-                    Text("Yeniden İndir")
+                    Text(stringResource(R.string.settings_model_redownload))
                 }
             }
         }
@@ -1892,7 +1892,7 @@ private fun BackupDetailContent(
                 ) {
                     Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Google Drive Bağla & Oto-Yedekle", maxLines = 1, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.settings_drive_connect), maxLines = 1, fontWeight = FontWeight.SemiBold)
                 }
                 OutlinedButton(
                     onClick = onRestoreLocalZip,
@@ -1902,7 +1902,7 @@ private fun BackupDetailContent(
                 ) {
                     Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Google Drive'dan Yedek Geri Yükle")
+                    Text(stringResource(R.string.settings_drive_restore))
                 }
             } else {
                 Row(
@@ -1919,7 +1919,7 @@ private fun BackupDetailContent(
                     ) {
                         Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Şimdi Yedekle", maxLines = 1)
+                        Text(stringResource(R.string.settings_drive_backup_now), maxLines = 1)
                     }
                     Button(
                         onClick = onRestoreDrive,
@@ -1932,7 +1932,7 @@ private fun BackupDetailContent(
                     ) {
                         Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Geri Yükle", maxLines = 1)
+                        Text(stringResource(R.string.settings_drive_restore_short), maxLines = 1)
                     }
                 }
                 OutlinedButton(
@@ -1940,7 +1940,7 @@ private fun BackupDetailContent(
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Google Drive Bağlantısını Kes")
+                    Text(stringResource(R.string.settings_drive_disconnect))
                 }
             }
 
@@ -1995,7 +1995,7 @@ private fun BackupDetailContent(
                 ) {
                     Icon(Icons.Rounded.FolderZip, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Tam Yedek Al", maxLines = 1)
+                    Text(stringResource(R.string.settings_local_backup_create), maxLines = 1)
                 }
                 Button(
                     onClick = onRestoreLocalZip,
@@ -2007,7 +2007,7 @@ private fun BackupDetailContent(
                 ) {
                     Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Yedek Yükle", maxLines = 1)
+                    Text(stringResource(R.string.settings_local_backup_restore), maxLines = 1)
                 }
             }
         }
@@ -2101,11 +2101,11 @@ private fun AboutDetailContent(
                         color = MaterialTheme.colorScheme.onPrimary
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text("Kontrol Ediliyor…")
+                    Text(stringResource(R.string.settings_update_checking))
                 } else {
                     Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Güncellemeleri Denetle", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.settings_update_check), fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -2264,7 +2264,7 @@ private fun AboutDetailContent(
             ) {
                 Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Açık Kaynak Lisansları", fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.settings_open_source_licenses), fontWeight = FontWeight.Medium)
             }
         }
     }

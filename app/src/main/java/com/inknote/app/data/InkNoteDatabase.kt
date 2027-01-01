@@ -20,7 +20,7 @@ import com.inknote.app.data.entity.NotebookEntity
         NotebookEntity::class,
         NotePageEntity::class
     ],
-    version = 5,
+    version = InkNoteDatabase.SCHEMA_VERSION,
     exportSchema = false
 )
 abstract class InkNoteDatabase : RoomDatabase() {
@@ -31,7 +31,7 @@ abstract class InkNoteDatabase : RoomDatabase() {
     companion object {
         const val DATABASE_NAME = "inknote_database.db"
 
-        private val MIGRATION_1_2 = object : Migration(1, 2) {
+        internal val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE note_pages ADD COLUMN pageFormat TEXT NOT NULL DEFAULT 'INFINITE'")
                 db.execSQL("ALTER TABLE note_pages ADD COLUMN pageCount INTEGER NOT NULL DEFAULT 1")
@@ -40,7 +40,7 @@ abstract class InkNoteDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATION_2_3 = object : Migration(2, 3) {
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE note_pages ADD COLUMN imagesJson TEXT NOT NULL DEFAULT '[]'")
                 db.execSQL("ALTER TABLE note_pages ADD COLUMN tapesJson TEXT NOT NULL DEFAULT '[]'")
@@ -49,7 +49,7 @@ abstract class InkNoteDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATION_3_4 = object : Migration(3, 4) {
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE note_pages ADD COLUMN shapesJson TEXT NOT NULL DEFAULT '[]'")
                 db.execSQL("ALTER TABLE note_pages ADD COLUMN stickersJson TEXT NOT NULL DEFAULT '[]'")
@@ -57,11 +57,20 @@ abstract class InkNoteDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATION_4_5 = object : Migration(4, 5) {
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE note_pages ADD COLUMN deletedAt INTEGER")
             }
         }
+
+        internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5
+        )
+
+        const val SCHEMA_VERSION = 5
 
         @Volatile
         private var INSTANCE: InkNoteDatabase? = null
@@ -73,8 +82,7 @@ abstract class InkNoteDatabase : RoomDatabase() {
                     InkNoteDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
-                    .fallbackToDestructiveMigration()
+                    .addMigrations(*ALL_MIGRATIONS)
                     .build()
                     .also { INSTANCE = it }
             }

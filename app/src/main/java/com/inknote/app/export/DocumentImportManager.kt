@@ -46,6 +46,7 @@ import kotlin.math.min
  */
 object DocumentImportManager {
 
+    private const val TAG = "DocumentImportManager"
     private const val A4_W = 1190
     private const val A4_H = 1684
     private const val SLIDE_W = 1920
@@ -64,7 +65,7 @@ object DocumentImportManager {
         notebookId: String?,
         repository: NoteRepository
     ): Result<NotePageEntity> = withContext(Dispatchers.IO) {
-        runCatching {
+        com.inknote.app.util.runCatchingLogged(TAG, "importDocument($uri)") {
             val appContext = context.applicationContext
             val displayName = queryDisplayName(appContext, uri) ?: "Belge_${System.currentTimeMillis()}"
             val mimeType = appContext.contentResolver.getType(uri).orEmpty()

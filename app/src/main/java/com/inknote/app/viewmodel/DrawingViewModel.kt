@@ -79,6 +79,10 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
     private val recognitionManager = HandwritingRecognitionManager()
     private val audioManager = AudioSyncManager(appContext, viewModelScope)
     private val settingsStore = SettingsDataStore(appContext)
+    private val undoRedoManager = com.inknote.app.viewmodel.delegate.UndoRedoManager()
+    private val lassoDelegate = com.inknote.app.viewmodel.delegate.LassoSelectionDelegate()
+    private val textBlockDelegate = com.inknote.app.viewmodel.delegate.TextBlockDelegate()
+    private val pagePersistenceDelegate = com.inknote.app.viewmodel.delegate.PagePersistenceDelegate()
 
     private val _uiState = MutableStateFlow(DrawingUiState())
     val uiState: StateFlow<DrawingUiState> = _uiState.asStateFlow()
@@ -89,9 +93,6 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
      */
     private val _liveTransform = MutableStateFlow(CanvasTransformState())
     val transformFlow: StateFlow<CanvasTransformState> = _liveTransform.asStateFlow()
-
-    private val undoStack = ArrayDeque<CanvasAction>()
-    private val redoStack = ArrayDeque<CanvasAction>()
     private val pendingErasedStrokes = mutableListOf<IndexedStroke>()
     private val pendingErasedTextBlocks = mutableListOf<ConvertedTextBlock>()
     private val pendingErasedShapes = mutableListOf<NoteShape>()
@@ -298,8 +299,8 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
         audioFilePath: String?,
         recognizedIndexText: String
     ) {
-        undoStack.clear()
-        redoStack.clear()
+        undoRedoManager.clear()
+        pagePersistenceDelegate.resetThumbnailClock()
         pendingAutoConvertStrokeIds.clear()
         excludedFromAutoConvertStrokeIds.clear()
         autoConvertJob?.cancel()
@@ -396,8 +397,6 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private var lastThumbnailGeneratedAtMs: Long = 0L
-
     private fun scheduleAutoSave() {
         val state = _uiState.value
         if (!state.isNoteLoaded || state.noteId.isBlank()) return
@@ -426,40 +425,15 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
         val state = _uiState.value
         if (!state.isNoteLoaded || state.noteId.isBlank()) return
 
-        val nowMs = System.currentTimeMillis()
-        val shouldRenderThumb = forceThumbnail || (nowMs - lastThumbnailGeneratedAtMs >= 15_000L)
-        if (shouldRenderThumb) {
-            lastThumbnailGeneratedAtMs = nowMs
-        }
-
         _uiState.update { it.copy(isSaving = true) }
-        repository.saveNoteContent(
-            noteId = state.noteId,
-            notebookId = state.notebookId,
-            title = state.noteTitle,
-            pageFormat = state.pageFormat,
-            pageCount = state.pageCount,
-            paperStyle = state.paperStyle,
-            paperTheme = state.paperTheme,
-            paperSpacing = state.paperSpacing,
-            customLineSpacingDp = state.customLineSpacingDp,
-            showMarginLine = state.showMarginLine,
-            strokes = state.strokes,
-            textBlocks = state.textBlocks,
-            layers = state.layers,
-            backgroundImages = state.backgroundImages,
-            images = state.images,
-            shapes = state.shapes,
-            stickers = state.stickers,
-            tapes = state.tapes,
-            audioRecordings = state.audioRecordings,
-            audioFilePath = state.audioState.activeAudioFilePath ?: state.audioRecordings.firstOrNull()?.filePath,
+        pagePersistenceDelegate.persistState(
+            repository = repository,
+            state = state,
             recognizedIndexText = currentRecognizedIndexText,
-            availableFonts = state.availableFonts,
             sourceCanvasWidth = currentCanvasWidthPx,
             sourceCanvasHeight = currentCanvasHeightPx,
             sourceDensity = currentScreenDensity,
-            regenerateThumbnail = shouldRenderThumb
+            forceThumbnail = forceThumbnail
         )
         _uiState.update { it.copy(isSaving = false) }
     }
@@ -827,29 +801,7 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectByLassoPolygon(polygon: List<Offset>) {
-        val state = _uiState.value
-        val selection = LassoTool.selectItemsInPolygon(
-            polygon = polygon,
-            strokes = state.strokes,
-            textBlocks = state.textBlocks,
-            images = state.images,
-            shapes = state.shapes,
-            stickers = state.stickers,
-            tapes = state.tapes,
-            layers = state.layers,
-            settings = state.lassoSettings,
-            filter = state.lassoFilter
-        )
-        _uiState.update {
-            it.copy(
-                lassoSelection = selection,
-                selectedTextBlockId = if (selection != null) null else it.selectedTextBlockId,
-                selectedImageId = if (selection != null) null else it.selectedImageId,
-                selectedShapeId = if (selection != null) null else it.selectedShapeId,
-                selectedStickerId = if (selection != null) null else it.selectedStickerId,
-                statusMessage = if (selection == null) "Seçili alanda öğe bulunamadı." else null
-            )
-        }
+        _uiState.update { state -> lassoDelegate.selectByPolygon(state, polygon) }
     }
 
     fun clearLassoSelection() {
@@ -857,46 +809,8 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun moveLassoSelection(deltaWorldX: Float, deltaWorldY: Float) {
-        val sel = _uiState.value.lassoSelection ?: return
-        val cur = _uiState.value
-        // Sınırlı sayfa modunda seçilen grubun kağıt dışına çıkmasını engelle
-        val (dx, dy) = if (cur.pageFormat.isBounded) {
-            val totalH = cur.pageCount.coerceAtLeast(1) * cur.pageFormat.pageHeight +
-                (cur.pageCount.coerceAtLeast(1) - 1) * PageFormat.PAGE_GAP
-            val clampedDx = deltaWorldX.coerceIn(-sel.bounds.left, cur.pageFormat.pageWidth - sel.bounds.right)
-            val clampedDy = deltaWorldY.coerceIn(-sel.bounds.top, totalH - sel.bounds.bottom)
-            clampedDx to clampedDy
-        } else deltaWorldX to deltaWorldY
-
-        _uiState.update { state ->
-            state.copy(
-                strokes = state.strokes.map { s ->
-                    if (s.id in sel.strokeIds) {
-                        s.copy(points = s.points.map { p -> p.copy(x = p.x + dx, y = p.y + dy) })
-                    } else s
-                },
-                textBlocks = state.textBlocks.map { b ->
-                    if (b.id in sel.textBlockIds) b.copy(x = b.x + dx, y = b.y + dy) else b
-                },
-                images = state.images.map { img ->
-                    if (img.id in sel.imageIds) img.copy(centerX = img.centerX + dx, centerY = img.centerY + dy) else img
-                },
-                shapes = state.shapes.map { sh ->
-                    if (sh.id in sel.shapeIds) {
-                        sh.copy(startX = sh.startX + dx, startY = sh.startY + dy, endX = sh.endX + dx, endY = sh.endY + dy)
-                    } else sh
-                },
-                stickers = state.stickers.map { st ->
-                    if (st.id in sel.stickerIds) st.copy(centerX = st.centerX + dx, centerY = st.centerY + dy) else st
-                },
-                tapes = state.tapes.map { tp ->
-                    if (tp.id in sel.tapeIds) {
-                        tp.copy(startX = tp.startX + dx, startY = tp.startY + dy, endX = tp.endX + dx, endY = tp.endY + dy)
-                    } else tp
-                },
-                lassoSelection = sel.copy(bounds = sel.bounds.translate(dx, dy))
-            )
-        }
+        if (_uiState.value.lassoSelection == null) return
+        _uiState.update { state -> lassoDelegate.moveSelection(state, deltaWorldX, deltaWorldY) ?: state }
         scheduleAutoSave()
     }
 
@@ -906,312 +820,45 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
         newWidth: Float,
         newHeight: Float
     ) {
-        val sel = _uiState.value.lassoSelection ?: return
-        val oldW = sel.bounds.width.coerceAtLeast(20f)
-        val oldH = sel.bounds.height.coerceAtLeast(20f)
-        val safeW = newWidth.coerceIn(48f, 4000f)
-        val safeH = newHeight.coerceIn(48f, 4000f)
-        val oldCx = sel.bounds.center.x
-        val oldCy = sel.bounds.center.y
-        val sx = safeW / oldW
-        val sy = safeH / oldH
-        val avgS = (sx + sy) * 0.5f
-
+        if (_uiState.value.lassoSelection == null) return
         _uiState.update { state ->
-            state.copy(
-                strokes = state.strokes.map { s ->
-                    if (s.id in sel.strokeIds) {
-                        s.copy(
-                            points = s.points.map { p ->
-                                p.copy(
-                                    x = newCenterX + (p.x - oldCx) * sx,
-                                    y = newCenterY + (p.y - oldCy) * sy
-                                )
-                            }
-                        )
-                    } else s
-                },
-                textBlocks = state.textBlocks.map { b ->
-                    if (b.id in sel.textBlockIds) {
-                        b.copy(
-                            x = newCenterX + (b.x - oldCx) * sx,
-                            y = newCenterY + (b.y - oldCy) * sy,
-                            fontSize = (b.fontSize * avgS).coerceIn(12f, 96f),
-                            boxWidth = if (b.boxWidth > 0f) (b.boxWidth * sx).coerceIn(80f, 1600f) else 0f
-                        )
-                    } else b
-                },
-                images = state.images.map { img ->
-                    if (img.id in sel.imageIds) {
-                        img.copy(
-                            centerX = newCenterX + (img.centerX - oldCx) * sx,
-                            centerY = newCenterY + (img.centerY - oldCy) * sy,
-                            width = (img.width * sx).coerceIn(60f, 3000f),
-                            height = (img.height * sy).coerceIn(60f, 3000f)
-                        )
-                    } else img
-                },
-                shapes = state.shapes.map { sh ->
-                    if (sh.id in sel.shapeIds) {
-                        sh.copy(
-                            startX = newCenterX + (sh.startX - oldCx) * sx,
-                            startY = newCenterY + (sh.startY - oldCy) * sy,
-                            endX = newCenterX + (sh.endX - oldCx) * sx,
-                            endY = newCenterY + (sh.endY - oldCy) * sy
-                        )
-                    } else sh
-                },
-                stickers = state.stickers.map { st ->
-                    if (st.id in sel.stickerIds) {
-                        st.copy(
-                            centerX = newCenterX + (st.centerX - oldCx) * sx,
-                            centerY = newCenterY + (st.centerY - oldCy) * sy,
-                            width = (st.width * sx).coerceIn(40f, 1600f),
-                            height = (st.height * sy).coerceIn(40f, 1600f)
-                        )
-                    } else st
-                },
-                tapes = state.tapes.map { tp ->
-                    if (tp.id in sel.tapeIds) {
-                        tp.copy(
-                            startX = newCenterX + (tp.startX - oldCx) * sx,
-                            startY = newCenterY + (tp.startY - oldCy) * sy,
-                            endX = newCenterX + (tp.endX - oldCx) * sx,
-                            endY = newCenterY + (tp.endY - oldCy) * sy,
-                            thicknessPx = (tp.thicknessPx * avgS).coerceIn(22f, 96f)
-                        )
-                    } else tp
-                },
-                lassoSelection = sel.copy(
-                    bounds = Rect(
-                        left = newCenterX - safeW * 0.5f,
-                        top = newCenterY - safeH * 0.5f,
-                        right = newCenterX + safeW * 0.5f,
-                        bottom = newCenterY + safeH * 0.5f
-                    )
-                )
-            )
+            lassoDelegate.resizeSelectionBounds(state, newCenterX, newCenterY, newWidth, newHeight) ?: state
         }
         scheduleAutoSave()
     }
 
     fun rotateLassoSelection(newRotationDegrees: Float) {
         val sel = _uiState.value.lassoSelection ?: return
-        val deltaDeg = newRotationDegrees - sel.rotationDegrees
-        if (abs(deltaDeg) < 0.01f) return
-        val rad = Math.toRadians(deltaDeg.toDouble())
-        val cosA = kotlin.math.cos(rad).toFloat()
-        val sinA = kotlin.math.sin(rad).toFloat()
-        val cx = sel.bounds.center.x
-        val cy = sel.bounds.center.y
-
-        _uiState.update { state ->
-            state.copy(
-                strokes = state.strokes.map { s ->
-                    if (s.id in sel.strokeIds) {
-                        s.copy(
-                            points = s.points.map { p ->
-                                val dx = p.x - cx
-                                val dy = p.y - cy
-                                p.copy(
-                                    x = cx + dx * cosA - dy * sinA,
-                                    y = cy + dx * sinA + dy * cosA
-                                )
-                            }
-                        )
-                    } else s
-                },
-                textBlocks = state.textBlocks.map { b ->
-                    if (b.id in sel.textBlockIds) {
-                        val dx = b.x - cx
-                        val dy = b.y - cy
-                        b.copy(
-                            x = cx + dx * cosA - dy * sinA,
-                            y = cy + dx * sinA + dy * cosA,
-                            rotationDegrees = b.rotationDegrees + deltaDeg
-                        )
-                    } else b
-                },
-                images = state.images.map { img ->
-                    if (img.id in sel.imageIds) {
-                        val dx = img.centerX - cx
-                        val dy = img.centerY - cy
-                        img.copy(
-                            centerX = cx + dx * cosA - dy * sinA,
-                            centerY = cy + dx * sinA + dy * cosA,
-                            rotationDegrees = img.rotationDegrees + deltaDeg
-                        )
-                    } else img
-                },
-                shapes = state.shapes.map { sh ->
-                    if (sh.id in sel.shapeIds) {
-                        val d1x = sh.startX - cx
-                        val d1y = sh.startY - cy
-                        val d2x = sh.endX - cx
-                        val d2y = sh.endY - cy
-                        sh.copy(
-                            startX = cx + d1x * cosA - d1y * sinA,
-                            startY = cy + d1x * sinA + d1y * cosA,
-                            endX = cx + d2x * cosA - d2y * sinA,
-                            endY = cy + d2x * sinA + d2y * cosA
-                        )
-                    } else sh
-                },
-                stickers = state.stickers.map { st ->
-                    if (st.id in sel.stickerIds) {
-                        val dx = st.centerX - cx
-                        val dy = st.centerY - cy
-                        st.copy(
-                            centerX = cx + dx * cosA - dy * sinA,
-                            centerY = cy + dx * sinA + dy * cosA,
-                            rotationDegrees = st.rotationDegrees + deltaDeg
-                        )
-                    } else st
-                },
-                tapes = state.tapes.map { tp ->
-                    if (tp.id in sel.tapeIds) {
-                        val d1x = tp.startX - cx
-                        val d1y = tp.startY - cy
-                        val d2x = tp.endX - cx
-                        val d2y = tp.endY - cy
-                        tp.copy(
-                            startX = cx + d1x * cosA - d1y * sinA,
-                            startY = cy + d1x * sinA + d1y * cosA,
-                            endX = cx + d2x * cosA - d2y * sinA,
-                            endY = cy + d2x * sinA + d2y * cosA
-                        )
-                    } else tp
-                },
-                lassoSelection = sel.copy(rotationDegrees = newRotationDegrees)
-            )
-        }
+        if (abs(newRotationDegrees - sel.rotationDegrees) < 0.01f) return
+        _uiState.update { state -> lassoDelegate.rotateSelection(state, newRotationDegrees) ?: state }
         scheduleAutoSave()
     }
 
     fun deleteLassoSelection() {
-        val sel = _uiState.value.lassoSelection ?: return
-        _uiState.update { state ->
-            state.copy(
-                strokes = state.strokes.filterNot { it.id in sel.strokeIds },
-                textBlocks = state.textBlocks.filterNot { it.id in sel.textBlockIds },
-                images = state.images.filterNot { it.id in sel.imageIds },
-                shapes = state.shapes.filterNot { it.id in sel.shapeIds },
-                stickers = state.stickers.filterNot { it.id in sel.stickerIds },
-                tapes = state.tapes.filterNot { it.id in sel.tapeIds },
-                selectedTextBlockId = state.selectedTextBlockId?.takeUnless { it in sel.textBlockIds },
-                selectedImageId = state.selectedImageId?.takeUnless { it in sel.imageIds },
-                selectedShapeId = state.selectedShapeId?.takeUnless { it in sel.shapeIds },
-                selectedStickerId = state.selectedStickerId?.takeUnless { it in sel.stickerIds },
-                lassoSelection = null
-            )
-        }
+        if (_uiState.value.lassoSelection == null) return
+        _uiState.update { state -> lassoDelegate.deleteSelection(state) ?: state }
         scheduleAutoSave()
     }
 
     fun quickRecolorLasso(color: Color) {
-        val sel = _uiState.value.lassoSelection ?: return
-        _uiState.update { state ->
-            state.copy(
-                strokes = state.strokes.map { s -> if (s.id in sel.strokeIds) s.copy(color = color) else s },
-                textBlocks = state.textBlocks.map { b -> if (b.id in sel.textBlockIds) b.copy(color = color) else b },
-                shapes = state.shapes.map { sh -> if (sh.id in sel.shapeIds) sh.copy(color = color) else sh },
-                tapes = state.tapes.map { tp -> if (tp.id in sel.tapeIds) tp.copy(color = color) else tp }
-            )
-        }
+        if (_uiState.value.lassoSelection == null) return
+        _uiState.update { state -> lassoDelegate.recolorSelection(state, color) ?: state }
         scheduleAutoSave()
     }
 
     fun adjustLassoStrokeWidth(deltaPx: Float) {
         val sel = _uiState.value.lassoSelection ?: return
         if (sel.strokeIds.isEmpty()) return
-        _uiState.update { state ->
-            state.copy(
-                strokes = state.strokes.map { s ->
-                    if (s.id in sel.strokeIds) {
-                        s.copy(strokeWidth = (s.strokeWidth + deltaPx).coerceIn(2f, 56f))
-                    } else s
-                }
-            )
-        }
+        _uiState.update { state -> lassoDelegate.adjustStrokeWidth(state, deltaPx) ?: state }
         scheduleAutoSave()
     }
 
     fun duplicateLassoSelection() {
-        val sel = _uiState.value.lassoSelection ?: return
-        val offset = 38f
-        val newStrokeIds = linkedSetOf<String>()
-        val newTextIds = linkedSetOf<String>()
-        val newImageIds = linkedSetOf<String>()
-        val newShapeIds = linkedSetOf<String>()
-        val newStickerIds = linkedSetOf<String>()
-        val newTapeIds = linkedSetOf<String>()
-        _uiState.update { state ->
-            val clonedStrokes = state.strokes.filter { it.id in sel.strokeIds }.map { s ->
-                val nid = UUID.randomUUID().toString()
-                newStrokeIds.add(nid)
-                s.copy(
-                    id = nid,
-                    points = s.points.map { p -> p.copy(x = p.x + offset, y = p.y + offset) }
-                )
-            }
-            val clonedTexts = state.textBlocks.filter { it.id in sel.textBlockIds }.map { b ->
-                val nid = UUID.randomUUID().toString()
-                newTextIds.add(nid)
-                b.copy(id = nid, x = b.x + offset, y = b.y + offset)
-            }
-            val clonedImages = state.images.filter { it.id in sel.imageIds }.map { img ->
-                val nid = UUID.randomUUID().toString()
-                newImageIds.add(nid)
-                img.copy(id = nid, centerX = img.centerX + offset, centerY = img.centerY + offset)
-            }
-            val clonedShapes = state.shapes.filter { it.id in sel.shapeIds }.map { sh ->
-                val nid = UUID.randomUUID().toString()
-                newShapeIds.add(nid)
-                sh.copy(
-                    id = nid,
-                    startX = sh.startX + offset,
-                    startY = sh.startY + offset,
-                    endX = sh.endX + offset,
-                    endY = sh.endY + offset
-                )
-            }
-            val clonedStickers = state.stickers.filter { it.id in sel.stickerIds }.map { st ->
-                val nid = UUID.randomUUID().toString()
-                newStickerIds.add(nid)
-                st.copy(id = nid, centerX = st.centerX + offset, centerY = st.centerY + offset)
-            }
-            val clonedTapes = state.tapes.filter { it.id in sel.tapeIds }.map { tp ->
-                val nid = UUID.randomUUID().toString()
-                newTapeIds.add(nid)
-                tp.copy(
-                    id = nid,
-                    startX = tp.startX + offset,
-                    startY = tp.startY + offset,
-                    endX = tp.endX + offset,
-                    endY = tp.endY + offset
-                )
-            }
-            state.copy(
-                strokes = state.strokes + clonedStrokes,
-                textBlocks = state.textBlocks + clonedTexts,
-                images = state.images + clonedImages,
-                shapes = state.shapes + clonedShapes,
-                stickers = state.stickers + clonedStickers,
-                tapes = state.tapes + clonedTapes,
-                lassoSelection = sel.copy(
-                    strokeIds = newStrokeIds,
-                    textBlockIds = newTextIds,
-                    imageIds = newImageIds,
-                    shapeIds = newShapeIds,
-                    stickerIds = newStickerIds,
-                    tapeIds = newTapeIds,
-                    bounds = sel.bounds.translate(offset, offset)
-                ),
-                statusMessage = "Seçim çoğaltıldı."
-            )
-        }
+        if (_uiState.value.lassoSelection == null) return
+        _uiState.update { state -> lassoDelegate.duplicateSelection(state) ?: state }
         scheduleAutoSave()
     }
+
 
     fun convertLassoSelectionToText() {
         val sel = _uiState.value.lassoSelection ?: return
@@ -1689,8 +1336,7 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
             color = color,
             layerId = state.activeLayerId
         )
-        undoStack.addLast(CanvasAction.AddSticker(sticker))
-        redoStack.clear()
+        undoRedoManager.record(CanvasAction.AddSticker(sticker))
         _uiState.update {
             it.copy(
                 stickers = it.stickers + sticker,
@@ -1699,7 +1345,7 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
                 selectedShapeId = null,
                 selectedTextBlockId = null,
                 showStickerSheet = false,
-                canUndo = undoStack.isNotEmpty(),
+                canUndo = undoRedoManager.canUndo,
                 canRedo = false
             )
         }
@@ -1728,8 +1374,7 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
             customImagePath = filePath,
             layerId = state.activeLayerId
         )
-        undoStack.addLast(CanvasAction.AddSticker(sticker))
-        redoStack.clear()
+        undoRedoManager.record(CanvasAction.AddSticker(sticker))
         _uiState.update {
             it.copy(
                 stickers = it.stickers + sticker,
@@ -1738,7 +1383,7 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
                 selectedShapeId = null,
                 selectedTextBlockId = null,
                 showStickerSheet = false,
-                canUndo = undoStack.isNotEmpty(),
+                canUndo = undoRedoManager.canUndo,
                 canRedo = false
             )
         }
@@ -1753,13 +1398,12 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
             centerX = src.centerX + 36f,
             centerY = src.centerY + 36f
         )
-        undoStack.addLast(CanvasAction.AddSticker(copy))
-        redoStack.clear()
+        undoRedoManager.record(CanvasAction.AddSticker(copy))
         _uiState.update {
             it.copy(
                 stickers = it.stickers + copy,
                 selectedStickerId = copy.id,
-                canUndo = undoStack.isNotEmpty(),
+                canUndo = undoRedoManager.canUndo,
                 canRedo = false
             )
         }
@@ -1840,13 +1484,12 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
         val idx = curList.indexOfFirst { it.id == stickerId }
         if (idx < 0) return
         val removed = curList[idx]
-        undoStack.addLast(CanvasAction.DeleteSticker(index = idx, sticker = removed))
-        redoStack.clear()
+        undoRedoManager.record(CanvasAction.DeleteSticker(index = idx, sticker = removed))
         _uiState.update { state ->
             state.copy(
                 stickers = state.stickers.filterNot { it.id == stickerId },
                 selectedStickerId = if (state.selectedStickerId == stickerId) null else state.selectedStickerId,
-                canUndo = undoStack.isNotEmpty(),
+                canUndo = undoRedoManager.canUndo,
                 canRedo = false,
                 statusMessage = "Çıkartma silindi (Geri Al ile döndürebilirsin)"
             )
@@ -1915,7 +1558,8 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
     fun jumpToPage(pageIndex: Int) {
         val state = _uiState.value
         if (!state.pageFormat.isBounded) return
-        val pageTop = pageIndex * (state.pageFormat.pageHeight + PageFormat.PAGE_GAP)
+        val safePageIndex = pagePersistenceDelegate.clampPageIndex(pageIndex, state.pageCount)
+        val pageTop = pagePersistenceDelegate.pageTopY(safePageIndex, state.pageFormat)
         val topInset = FLOATING_TOOLBAR_INSET_DP * currentScreenDensity
         val curTf = _liveTransform.value
         val nextTf = curTf
@@ -3073,12 +2717,11 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
         if (pendingAutoConvertStrokeIds.isEmpty()) {
             autoConvertJob?.cancel()
         }
-        undoStack.addLast(CanvasAction.EraseStrokes(removed))
-        redoStack.clear()
+        undoRedoManager.record(CanvasAction.EraseStrokes(removed))
         _uiState.update { s ->
             s.copy(
                 strokes = s.strokes.filterNot { it.id in hitIds },
-                canUndo = undoStack.isNotEmpty(),
+                canUndo = undoRedoManager.canUndo,
                 canRedo = false,
                 statusMessage = "${removed.size} çizgi karalama ile silindi"
             )
@@ -3106,13 +2749,12 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
             dashGapFactor = penSettings.dashGapFactor
         )
 
-        undoStack.addLast(CanvasAction.AddStroke(stampedStroke))
-        redoStack.clear()
+        undoRedoManager.record(CanvasAction.AddStroke(stampedStroke))
 
         _uiState.update { s ->
             s.copy(
                 strokes = s.strokes + stampedStroke,
-                canUndo = undoStack.isNotEmpty(),
+                canUndo = undoRedoManager.canUndo,
                 canRedo = false
             )
         }
@@ -3248,113 +2890,45 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
                 if (h > 4f) strokeHeights.add(h)
             }
 
-            val boxHeightPx = (maxY - minY).coerceAtLeast(28f)
-            val lineCount = recognizedText.count { it == '\n' } + 1
-            val medianStrokeH = if (strokeHeights.isNotEmpty()) {
-                strokeHeights.sorted()[strokeHeights.size / 2]
-            } else {
-                boxHeightPx / lineCount
-            }
-            // Uzun kuyruklu harflerin (g, y, l) puntoyu şişirmemesi için medyan yükseklik ile dengele
-            val effectiveLinePx = ((boxHeightPx / lineCount) * 0.55f + medianStrokeH * 0.45f).coerceAtLeast(22f)
-            val perLineHeightDp = effectiveLinePx / currentScreenDensity
-            val computedFontSizeSp = if (currentState.useAutoFontSize) {
-                (perLineHeightDp * 0.68f).coerceIn(16f, 48f)
-            } else {
-                currentState.manualFontSizeSp
-            }
-
-            // Taban çizgisi (baseline) hizalaması: el yazısının oturduğu satıra tam oturt
-            val renderedLineHWorld = computedFontSizeSp * currentScreenDensity * 1.20f
-            val totalTextHWorld = renderedLineHWorld * lineCount
-            val padOffsetY = 2f * currentScreenDensity
-            var finalFontSizeSp = computedFontSizeSp
-            var alignedY = (maxY - totalTextHWorld * 0.90f - padOffsetY).coerceAtLeast(minY - padOffsetY)
-
-            // Aynı satırda yakında başka bir fontlu metin bloğu varsa birebir aynı satıra ve puntoya oturt
-            val sameLineNeighbor = currentState.textBlocks.lastOrNull { existing ->
-                existing.layerId == indexedRemoved.first().stroke.layerId &&
-                    abs(existing.y - alignedY) <= renderedLineHWorld * 0.85f &&
-                    minX >= existing.x - 40f &&
-                    minX <= existing.x + 650f
-            }
-            if (sameLineNeighbor != null) {
-                alignedY = sameLineNeighbor.y
-                if (currentState.useAutoFontSize) {
-                    finalFontSizeSp = sameLineNeighbor.fontSize
-                }
-            } else {
-                // Çizgili, Kareli veya Noktalı kağıtta seçili Yapışma Yoğunluğuna (Zayıf / Standart / Güçlü) göre hizala
-                val spacingWorldPx = currentState.customLineSpacingDp * currentScreenDensity
-                val supportsLineSnap = currentState.paperStyle == PaperStyle.LINED ||
-                    currentState.paperStyle == PaperStyle.GRID ||
-                    currentState.paperStyle == PaperStyle.DOTTED ||
-                    currentState.paperStyle == PaperStyle.CORNELL ||
-                    currentState.paperStyle == PaperStyle.CORNELL_GRID ||
-                    currentState.paperStyle == PaperStyle.ENGINEERING_GRID
-                if (supportsLineSnap && spacingWorldPx > 8f) {
-                    val targetBaselineY = maxY
-                    val nearestLineY = kotlin.math.round(targetBaselineY / spacingWorldPx) * spacingWorldPx
-                    val distToLine = abs(targetBaselineY - nearestLineY)
-
-                    when (currentState.gridSnapStrength) {
-                        GridSnapStrength.WEAK -> {
-                            // Zayıf: Satır aralığının %30'u içindeyse tabanı %60 oranında yumuşakça yaklaştır
-                            if (distToLine <= spacingWorldPx * 0.30f) {
-                                val snappedY = nearestLineY - totalTextHWorld * 0.86f - padOffsetY
-                                alignedY = alignedY + (snappedY - alignedY) * 0.60f
-                            }
-                        }
-                        GridSnapStrength.STANDARD -> {
-                            // Standart: Satır aralığının %55'i içindeyse en yakın satır çizgisine oturt
-                            if (distToLine <= spacingWorldPx * 0.55f) {
-                                alignedY = nearestLineY - totalTextHWorld * 0.86f - padOffsetY
-                            }
-                        }
-                        GridSnapStrength.STRONG -> {
-                            // Güçlü: En yakın satır çizgisine kesin kilitle ve otomatik puntoyu satır aralığına eşitle
-                            if (currentState.useAutoFontSize) {
-                                finalFontSizeSp = (currentState.customLineSpacingDp * 0.62f).coerceIn(14f, 48f)
-                            }
-                            val snappedLineHWorld = finalFontSizeSp * currentScreenDensity * 1.20f
-                            val snappedTotalHWorld = snappedLineHWorld * lineCount
-                            alignedY = nearestLineY - snappedTotalHWorld * 0.86f - padOffsetY
-                        }
-                    }
-                }
-            }
-
             val dominantStroke = indexedRemoved.first().stroke
-            val rawX = (minX - 4f * currentScreenDensity).coerceAtLeast(0f)
-            val (clampedX, clampedBoxWidth) = clampTextBlockHorizontalBounds(
-                x = rawX,
-                boxWidth = 0f,
+            val placement = textBlockDelegate.computeOcrPlacement(
+                recognizedText = recognizedText,
+                minX = minX,
+                minY = minY,
+                maxY = maxY,
+                strokeHeights = strokeHeights,
+                dominantLayerId = dominantStroke.layerId,
+                existingBlocks = currentState.textBlocks,
                 pageFormat = currentState.pageFormat,
-                minWidth = ConvertedTextBlock.MIN_INITIAL_BOX_WIDTH_PX
+                paperStyle = currentState.paperStyle,
+                customLineSpacingDp = currentState.customLineSpacingDp,
+                gridSnapStrength = currentState.gridSnapStrength,
+                useAutoFontSize = currentState.useAutoFontSize,
+                manualFontSizeSp = currentState.manualFontSizeSp,
+                screenDensity = currentScreenDensity
             )
 
             val textBlock = ConvertedTextBlock(
                 text = recognizedText,
-                x = clampedX,
-                y = alignedY.coerceAtLeast(0f),
-                fontSize = finalFontSizeSp,
+                x = placement.x,
+                y = placement.y,
+                fontSize = placement.fontSizeSp,
                 fontFamilyName = currentState.selectedFont.name,
                 color = dominantStroke.color,
-                boxWidth = clampedBoxWidth,
+                boxWidth = placement.boxWidth,
                 layerId = dominantStroke.layerId,
                 audioTimestampMs = dominantStroke.audioTimestampMs,
                 audioFilePath = dominantStroke.audioFilePath
             )
 
-            undoStack.addLast(CanvasAction.ConvertToText(indexedRemoved, textBlock))
-            redoStack.clear()
+            undoRedoManager.record(CanvasAction.ConvertToText(indexedRemoved, textBlock))
 
             _uiState.update { state ->
                 state.copy(
                     strokes = remainingStrokes,
                     textBlocks = state.textBlocks + textBlock,
                     isRecognizing = false,
-                    canUndo = undoStack.isNotEmpty(),
+                    canUndo = undoRedoManager.canUndo,
                     canRedo = false
                 )
             }
@@ -3385,28 +2959,7 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
         boxWidth: Float,
         pageFormat: PageFormat,
         minWidth: Float = ConvertedTextBlock.MIN_BOX_WIDTH_PX
-    ): Pair<Float, Float> {
-        val margin = ConvertedTextBlock.PAGE_MARGIN_PX
-        if (!pageFormat.isBounded || pageFormat.pageWidth <= 0f) {
-            val clampedW = if (boxWidth > 0f) {
-                boxWidth.coerceIn(minWidth, ConvertedTextBlock.MAX_BOX_WIDTH_PX)
-            } else {
-                0f
-            }
-            return x to clampedW
-        }
-        val pageW = pageFormat.pageWidth
-        val safeMinW = minWidth.coerceAtMost((pageW - margin * 2f).coerceAtLeast(48f))
-        val maxX = (pageW - margin - safeMinW).coerceAtLeast(margin)
-        val clampedX = x.coerceIn(margin, maxX)
-        val maxAvailableWidth = (pageW - clampedX - margin).coerceAtLeast(safeMinW)
-        val clampedW = if (boxWidth > 0f) {
-            boxWidth.coerceIn(safeMinW, maxAvailableWidth)
-        } else {
-            maxAvailableWidth
-        }
-        return clampedX to clampedW
-    }
+    ): Pair<Float, Float> = textBlockDelegate.clampHorizontalBounds(x, boxWidth, pageFormat, minWidth)
 
     fun selectTextBlock(blockId: String?) {
         _uiState.update {
@@ -3442,8 +2995,7 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update { it.copy(editingTextBlock = null) }
             return
         }
-        undoStack.addLast(CanvasAction.EditTextBlock(blockId, existing.text, trimmed))
-        redoStack.clear()
+        undoRedoManager.record(CanvasAction.EditTextBlock(blockId, existing.text, trimmed))
         _uiState.update { state ->
             val (clampedX, clampedBoxW) = clampTextBlockHorizontalBounds(
                 x = existing.x,
@@ -3455,7 +3007,7 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
                     if (it.id == blockId) it.copy(text = trimmed, x = clampedX, boxWidth = clampedBoxW) else it
                 },
                 editingTextBlock = null,
-                canUndo = undoStack.isNotEmpty(),
+                canUndo = undoRedoManager.canUndo,
                 canRedo = false
             )
         }
@@ -3475,14 +3027,13 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
         val clampedY = if (stateNow.pageFormat.isBounded) newY.coerceAtLeast(0f) else newY
         if (abs(existing.x - clampedX) < 1f && abs(existing.y - clampedY) < 1f && abs(existing.boxWidth - clampedBoxW) < 1f) return
 
-        undoStack.addLast(CanvasAction.MoveTextBlock(blockId, existing.x, existing.y, clampedX, clampedY))
-        redoStack.clear()
+        undoRedoManager.record(CanvasAction.MoveTextBlock(blockId, existing.x, existing.y, clampedX, clampedY))
         _uiState.update { state ->
             state.copy(
                 textBlocks = state.textBlocks.map {
                     if (it.id == blockId) it.copy(x = clampedX, y = clampedY, boxWidth = clampedBoxW) else it
                 },
-                canUndo = undoStack.isNotEmpty(),
+                canUndo = undoRedoManager.canUndo,
                 canRedo = false
             )
         }
@@ -3569,14 +3120,13 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
         val layer = _uiState.value.layers.firstOrNull { it.id == block.layerId }
         if (layer?.isLocked == true) return
 
-        undoStack.addLast(CanvasAction.DeleteTextBlock(index, block))
-        redoStack.clear()
+        undoRedoManager.record(CanvasAction.DeleteTextBlock(index, block))
         _uiState.update { state ->
             state.copy(
                 textBlocks = state.textBlocks.filterNot { it.id == blockId },
                 selectedTextBlockId = if (state.selectedTextBlockId == blockId) null else state.selectedTextBlockId,
                 editingTextBlock = if (state.editingTextBlock?.id == blockId) null else state.editingTextBlock,
-                canUndo = undoStack.isNotEmpty(),
+                canUndo = undoRedoManager.canUndo,
                 canRedo = false
             )
         }
@@ -3607,12 +3157,11 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
                     (t.hitTest(fromX, fromY, eraserWorldRadius * 0.5f) || t.hitTest(toX, toY, eraserWorldRadius * 0.5f))
             }
             if (hitTape != null) {
-                undoStack.addLast(CanvasAction.DeleteTape(hitTape))
-                redoStack.clear()
+                undoRedoManager.record(CanvasAction.DeleteTape(hitTape))
                 _uiState.update { s ->
                     s.copy(
                         tapes = s.tapes.filterNot { it.id == hitTape.id },
-                        canUndo = undoStack.isNotEmpty(),
+                        canUndo = undoRedoManager.canUndo,
                         canRedo = false
                     )
                 }
@@ -3956,7 +3505,7 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
         val returnTool = _uiState.value.previousTool.takeIf { it != DrawingTool.ERASER } ?: DrawingTool.PEN
 
         if (hadPrecision && (beforePrecision != null || beforePrecisionTexts != null)) {
-            undoStack.addLast(
+            undoRedoManager.record(
                 CanvasAction.PrecisionErase(
                     beforeStrokes = beforePrecision ?: _uiState.value.strokes,
                     afterStrokes = _uiState.value.strokes,
@@ -3964,11 +3513,10 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
                     afterTextBlocks = if (beforePrecisionTexts != null) _uiState.value.textBlocks else null
                 )
             )
-            redoStack.clear()
         }
 
         if (hasAnyUndoable) {
-            undoStack.addLast(
+            undoRedoManager.record(
                 CanvasAction.EraseUniversal(
                     removedStrokes = pendingErasedStrokes.toList(),
                     removedTextBlocks = pendingErasedTextBlocks.toList(),
@@ -3982,10 +3530,9 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
             pendingErasedShapes.clear()
             pendingErasedStickers.clear()
             pendingErasedImages.clear()
-            redoStack.clear()
             _uiState.update {
                 it.copy(
-                    canUndo = undoStack.isNotEmpty(),
+                    canUndo = undoRedoManager.canUndo,
                     canRedo = false,
                     activeTool = if (shouldAutoReturnToPrevious) returnTool else it.activeTool
                 )
@@ -3994,7 +3541,7 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
         } else {
             _uiState.update {
                 it.copy(
-                    canUndo = undoStack.isNotEmpty(),
+                    canUndo = undoRedoManager.canUndo,
                     canRedo = if (hadPrecision) false else it.canRedo,
                     activeTool = if (shouldAutoReturnToPrevious) returnTool else it.activeTool
                 )
@@ -4049,12 +3596,11 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
-        undoStack.addLast(CanvasAction.EraseStrokes(removedStrokes = removedIndexed))
-        redoStack.clear()
+        undoRedoManager.record(CanvasAction.EraseStrokes(removedStrokes = removedIndexed))
         _uiState.update { s ->
             s.copy(
                 strokes = remainingStrokes,
-                canUndo = undoStack.isNotEmpty(),
+                canUndo = undoRedoManager.canUndo,
                 canRedo = false,
                 activeTool = if (shouldAutoReturnToPrevious) returnTool else s.activeTool
             )
@@ -4068,99 +3614,8 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
         autoConvertJob?.cancel()
         manualConvertJob?.cancel()
         pendingAutoConvertStrokeIds.clear()
-        val action = undoStack.removeLastOrNull() ?: return
-        redoStack.addLast(action)
-
-        _uiState.update { state ->
-            when (action) {
-                is CanvasAction.AddStroke -> state.copy(
-                    strokes = state.strokes.filterNot { it.id == action.stroke.id },
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.EraseStrokes -> state.copy(
-                    strokes = restoreIndexedStrokes(state.strokes, action.removedStrokes),
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.EraseUniversal -> state.copy(
-                    strokes = restoreIndexedStrokes(state.strokes, action.removedStrokes),
-                    textBlocks = state.textBlocks + action.removedTextBlocks,
-                    shapes = state.shapes + action.removedShapes,
-                    stickers = state.stickers + action.removedStickers,
-                    images = state.images + action.removedImages,
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.ConvertToText -> state.copy(
-                    strokes = restoreIndexedStrokes(state.strokes, action.removedStrokes),
-                    textBlocks = state.textBlocks.filterNot { it.id == action.addedBlock.id },
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.EditTextBlock -> state.copy(
-                    textBlocks = state.textBlocks.map {
-                        if (it.id == action.blockId) it.copy(text = action.previousText) else it
-                    },
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.MoveTextBlock -> state.copy(
-                    textBlocks = state.textBlocks.map {
-                        if (it.id == action.blockId) it.copy(x = action.previousX, y = action.previousY) else it
-                    },
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.DeleteTextBlock -> {
-                    val mutable = state.textBlocks.toMutableList()
-                    mutable.add(action.index.coerceIn(0, mutable.size), action.block)
-                    state.copy(
-                        textBlocks = mutable.toList(),
-                        canUndo = undoStack.isNotEmpty(),
-                        canRedo = redoStack.isNotEmpty()
-                    )
-                }
-                is CanvasAction.AddSticker -> state.copy(
-                    stickers = state.stickers.filterNot { it.id == action.sticker.id },
-                    selectedStickerId = if (state.selectedStickerId == action.sticker.id) null else state.selectedStickerId,
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.DeleteSticker -> {
-                    val mutable = state.stickers.toMutableList()
-                    mutable.add(action.index.coerceIn(0, mutable.size), action.sticker)
-                    state.copy(
-                        stickers = mutable.toList(),
-                        selectedStickerId = action.sticker.id,
-                        canUndo = undoStack.isNotEmpty(),
-                        canRedo = redoStack.isNotEmpty()
-                    )
-                }
-                is CanvasAction.AddTape -> state.copy(
-                    tapes = state.tapes.filterNot { it.id == action.tape.id },
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.DeleteTape -> state.copy(
-                    tapes = state.tapes + action.tape,
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.PrecisionErase -> state.copy(
-                    strokes = action.beforeStrokes,
-                    textBlocks = action.beforeTextBlocks ?: state.textBlocks,
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.ClearCanvas -> state.copy(
-                    strokes = action.previousStrokes,
-                    textBlocks = action.previousTextBlocks,
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-            }
-        }
+        val action = undoRedoManager.popUndo() ?: return
+        _uiState.update { state -> undoRedoManager.applyUndo(state, action) }
         scheduleAutoSave()
     }
 
@@ -4168,117 +3623,9 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
         autoConvertJob?.cancel()
         manualConvertJob?.cancel()
         pendingAutoConvertStrokeIds.clear()
-        val action = redoStack.removeLastOrNull() ?: return
-        undoStack.addLast(action)
-
-        _uiState.update { state ->
-            when (action) {
-                is CanvasAction.AddStroke -> state.copy(
-                    strokes = state.strokes + action.stroke,
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.EraseStrokes -> {
-                    val ids = action.removedStrokes.mapTo(HashSet()) { it.stroke.id }
-                    state.copy(
-                        strokes = state.strokes.filterNot { it.id in ids },
-                        canUndo = undoStack.isNotEmpty(),
-                        canRedo = redoStack.isNotEmpty()
-                    )
-                }
-                is CanvasAction.EraseUniversal -> {
-                    val strokeIds = action.removedStrokes.mapTo(HashSet()) { it.stroke.id }
-                    val textIds = action.removedTextBlocks.mapTo(HashSet()) { it.id }
-                    val shapeIds = action.removedShapes.mapTo(HashSet()) { it.id }
-                    val stickerIds = action.removedStickers.mapTo(HashSet()) { it.id }
-                    val imageIds = action.removedImages.mapTo(HashSet()) { it.id }
-                    state.copy(
-                        strokes = state.strokes.filterNot { it.id in strokeIds },
-                        textBlocks = state.textBlocks.filterNot { it.id in textIds },
-                        shapes = state.shapes.filterNot { it.id in shapeIds },
-                        stickers = state.stickers.filterNot { it.id in stickerIds },
-                        images = state.images.filterNot { it.id in imageIds },
-                        canUndo = undoStack.isNotEmpty(),
-                        canRedo = redoStack.isNotEmpty()
-                    )
-                }
-                is CanvasAction.ConvertToText -> {
-                    val ids = action.removedStrokes.mapTo(HashSet()) { it.stroke.id }
-                    state.copy(
-                        strokes = state.strokes.filterNot { it.id in ids },
-                        textBlocks = state.textBlocks + action.addedBlock,
-                        canUndo = undoStack.isNotEmpty(),
-                        canRedo = redoStack.isNotEmpty()
-                    )
-                }
-                is CanvasAction.EditTextBlock -> state.copy(
-                    textBlocks = state.textBlocks.map {
-                        if (it.id == action.blockId) it.copy(text = action.newText) else it
-                    },
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.MoveTextBlock -> state.copy(
-                    textBlocks = state.textBlocks.map {
-                        if (it.id == action.blockId) it.copy(x = action.newX, y = action.newY) else it
-                    },
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.DeleteTextBlock -> state.copy(
-                    textBlocks = state.textBlocks.filterNot { it.id == action.block.id },
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.AddSticker -> state.copy(
-                    stickers = state.stickers + action.sticker,
-                    selectedStickerId = action.sticker.id,
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.DeleteSticker -> state.copy(
-                    stickers = state.stickers.filterNot { it.id == action.sticker.id },
-                    selectedStickerId = if (state.selectedStickerId == action.sticker.id) null else state.selectedStickerId,
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.AddTape -> state.copy(
-                    tapes = state.tapes + action.tape,
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.DeleteTape -> state.copy(
-                    tapes = state.tapes.filterNot { it.id == action.tape.id },
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.PrecisionErase -> state.copy(
-                    strokes = action.afterStrokes,
-                    textBlocks = action.afterTextBlocks ?: state.textBlocks,
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-                is CanvasAction.ClearCanvas -> state.copy(
-                    strokes = emptyList(),
-                    textBlocks = emptyList(),
-                    selectedTextBlockId = null,
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = redoStack.isNotEmpty()
-                )
-            }
-        }
+        val action = undoRedoManager.popRedo() ?: return
+        _uiState.update { state -> undoRedoManager.applyRedo(state, action) }
         scheduleAutoSave()
-    }
-
-    private fun restoreIndexedStrokes(
-        currentStrokes: List<DrawingStroke>,
-        removedStrokes: List<IndexedStroke>
-    ): List<DrawingStroke> {
-        val mutable = currentStrokes.toMutableList()
-        removedStrokes.sortedBy { it.index }.forEach { indexed ->
-            mutable.add(indexed.index.coerceIn(0, mutable.size), indexed.stroke)
-        }
-        return mutable.toList()
     }
 
     // --- Araç ve Kağıt Ayarları ---
@@ -4288,12 +3635,11 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
     fun addTape(tape: com.inknote.app.model.NoteTape) {
         if (!_uiState.value.canDrawOnActiveLayer) return
         val stamped = tape.copy(layerId = _uiState.value.activeLayerId)
-        undoStack.addLast(CanvasAction.AddTape(stamped))
-        redoStack.clear()
+        undoRedoManager.record(CanvasAction.AddTape(stamped))
         _uiState.update {
             it.copy(
                 tapes = it.tapes + stamped,
-                canUndo = undoStack.isNotEmpty(),
+                canUndo = undoRedoManager.canUndo,
                 canRedo = false
             )
         }
@@ -4461,8 +3807,7 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
         excludedFromAutoConvertStrokeIds.clear()
         val state = _uiState.value
         if (state.strokes.isNotEmpty() || state.textBlocks.isNotEmpty()) {
-            undoStack.addLast(CanvasAction.ClearCanvas(state.strokes, state.textBlocks))
-            redoStack.clear()
+            undoRedoManager.record(CanvasAction.ClearCanvas(state.strokes, state.textBlocks))
         }
         _uiState.update {
             it.copy(
@@ -4478,7 +3823,7 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
                 selectedStickerId = null,
                 editingTextBlock = null,
                 showClearConfirmDialog = false,
-                canUndo = undoStack.isNotEmpty(),
+                canUndo = undoRedoManager.canUndo,
                 canRedo = false
             )
         }

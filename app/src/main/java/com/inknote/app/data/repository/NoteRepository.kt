@@ -21,6 +21,7 @@ import com.inknote.app.model.PageFormat
 import com.inknote.app.model.PaperSpacing
 import com.inknote.app.model.PaperStyle
 import com.inknote.app.model.PaperTheme
+import com.inknote.app.util.runCatchingLogged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -67,7 +68,9 @@ class NoteRepository(private val appContext: Context) {
 
     suspend fun getNoteById(noteId: String): NotePageEntity? = withContext(Dispatchers.IO) {
         val dao = db().notePageDao()
-        val direct = runCatching { dao.getNoteById(noteId) }.getOrNull()
+        val direct = runCatchingLogged(TAG, "getNoteById($noteId)") {
+            dao.getNoteById(noteId)
+        }.getOrNull()
         if (direct != null) {
             return@withContext direct.copy(
                 strokesJson = resolveBlob(direct.strokesJson),
@@ -77,23 +80,29 @@ class NoteRepository(private val appContext: Context) {
 
         // 2 MB SQLite CursorWindow sınırını aşan eski büyük notları veri kaybı olmadan
         // 500 KB'lık parçalarla kurtar ve yerel blob dosyasına taşı
-        val meta = runCatching { dao.getNoteMetadataById(noteId) }.getOrNull() ?: return@withContext null
+        val meta = runCatchingLogged(TAG, "getNoteMetadataById($noteId)") {
+            dao.getNoteMetadataById(noteId)
+        }.getOrNull() ?: return@withContext null
         val recoveredStrokes = readColumnInChunks(
-            totalLen = runCatching { dao.getStrokesJsonLength(noteId) }.getOrNull() ?: 0,
+            totalLen = runCatchingLogged(TAG, "getStrokesJsonLength($noteId)") {
+                dao.getStrokesJsonLength(noteId)
+            }.getOrNull() ?: 0,
             readChunk = { start, size -> dao.getStrokesJsonChunk(noteId, start, size).orEmpty() }
         ).ifBlank { "[]" }
         val recoveredTextBlocks = readColumnInChunks(
-            totalLen = runCatching { dao.getTextBlocksJsonLength(noteId) }.getOrNull() ?: 0,
+            totalLen = runCatchingLogged(TAG, "getTextBlocksJsonLength($noteId)") {
+                dao.getTextBlocksJsonLength(noteId)
+            }.getOrNull() ?: 0,
             readChunk = { start, size -> dao.getTextBlocksJsonChunk(noteId, start, size).orEmpty() }
         ).ifBlank { "[]" }
 
         val strokesRef = offloadIfLarge(noteId, "strokes", recoveredStrokes)
         val textRef = offloadIfLarge(noteId, "textblocks", recoveredTextBlocks)
         if (strokesRef != recoveredStrokes) {
-            runCatching { dao.updateStrokesJson(noteId, strokesRef) }
+            runCatchingLogged(TAG, "updateStrokesJson($noteId)") { dao.updateStrokesJson(noteId, strokesRef) }
         }
         if (textRef != recoveredTextBlocks) {
-            runCatching { dao.updateTextBlocksJson(noteId, textRef) }
+            runCatchingLogged(TAG, "updateTextBlocksJson($noteId)") { dao.updateTextBlocksJson(noteId, textRef) }
         }
 
         meta.copy(
@@ -273,7 +282,7 @@ class NoteRepository(private val appContext: Context) {
             runCatching { if (target.exists()) target.delete() }
             return rawJson
         }
-        return runCatching {
+        return runCatchingLogged(TAG, "offloadIfLarge($fileName)") {
             val tmp = File(blobDir(), "${fileName}.tmp")
             tmp.writeText(rawJson, Charsets.UTF_8)
             if (target.exists()) target.delete()
@@ -289,13 +298,13 @@ class NoteRepository(private val appContext: Context) {
         if (!rawValue.startsWith(BLOB_PREFIX)) return rawValue
         val fileName = rawValue.removePrefix(BLOB_PREFIX)
         val file = File(blobDir(), fileName)
-        return runCatching {
+        return runCatchingLogged(TAG, "resolveBlob($fileName)") {
             if (file.exists()) file.readText(Charsets.UTF_8) else "[]"
         }.getOrDefault("[]")
     }
 
     private fun deleteNoteBlobs(noteId: String) {
-        runCatching {
+        runCatchingLogged(TAG, "deleteNoteBlobs($noteId)") {
             blobDir().listFiles()?.forEach { f ->
                 if (f.name.startsWith("${noteId}_")) f.delete()
             }
@@ -310,7 +319,9 @@ class NoteRepository(private val appContext: Context) {
         val sb = StringBuilder(totalLen.coerceAtMost(8 * 1024 * 1024))
         var pos = 1 // SQLite substr() 1-tabanlıdır
         while (pos <= totalLen) {
-            val chunk = runCatching { readChunk(pos, RECOVERY_CHUNK_CHARS) }.getOrNull().orEmpty()
+            val chunk = runCatchingLogged(TAG, "readColumnInChunks(pos=$pos)") {
+                readChunk(pos, RECOVERY_CHUNK_CHARS)
+            }.getOrNull().orEmpty()
             if (chunk.isEmpty()) break
             sb.append(chunk)
             pos += chunk.length
@@ -348,7 +359,7 @@ class NoteRepository(private val appContext: Context) {
         sourceCanvasWidth: Float,
         sourceCanvasHeight: Float,
         sourceDensity: Float
-    ): String? = runCatching {
+    ): String? = runCatchingLogged(TAG, "generateThumbnail($noteId)") {
         val thumbDir = File(appContext.filesDir, "thumbnails").apply { mkdirs() }
         val thumbFile = File(thumbDir, "$noteId.png")
 
@@ -388,6 +399,7 @@ class NoteRepository(private val appContext: Context) {
     }.getOrNull()
 
     companion object {
+        private const val TAG = "NoteRepository"
         private const val THUMB_WIDTH = 360
         private const val THUMB_HEIGHT = 480
         private const val BLOB_PREFIX = "@file:"

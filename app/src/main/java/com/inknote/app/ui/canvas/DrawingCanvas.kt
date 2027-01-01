@@ -88,70 +88,78 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun DrawingCanvas(
-    strokes: List<DrawingStroke>,
-    shapes: List<NoteShape>,
-    tapes: List<com.inknote.app.model.NoteTape> = emptyList(),
-    layers: List<CanvasLayer>,
-    activeLayerId: String,
-    canDrawOnActiveLayer: Boolean,
-    backgroundImages: List<PageBackgroundImage>,
-    lockedImages: List<com.inknote.app.model.NoteImage> = emptyList(),
-    pageFormat: PageFormat,
-    pageCount: Int,
-    pageOverrides: Map<Int, com.inknote.app.data.preferences.PageTemplateOverride> = emptyMap(),
+    content: CanvasContentState,
+    toolConfig: CanvasToolConfig,
+    paperConfig: CanvasPaperConfig,
+    interactions: CanvasInteractions,
     transformFlow: kotlinx.coroutines.flow.StateFlow<CanvasTransformState>,
-    audioState: AudioSyncState,
-    isAudioListenMode: Boolean,
-    activeTool: DrawingTool,
-    penType: PenType,
-    penSettings: PenSettings,
-    shapeSettings: ShapeSettings,
-    activeTapeColor: Color = com.inknote.app.model.NoteTape.Palette.first(),
-    activeTapeThicknessPx: Float = 44f,
-    eraserSizePx: Float,
-    eraserPressureSensitive: Boolean = false,
-    eraserMode: com.inknote.app.model.EraserMode = com.inknote.app.model.EraserMode.PRECISION,
-    lassoMode: com.inknote.app.model.LassoMode = com.inknote.app.model.LassoMode.FREEHAND,
-    lassoShapeMode: com.inknote.app.model.LassoShapeMode? = null,
-    lassoSelection: com.inknote.app.tools.LassoSelection? = null,
-    liveLassoTransform: com.inknote.app.ui.components.LassoLiveTransform? = null,
-    paperStyle: PaperStyle,
-    paperTheme: PaperTheme,
-    isAppDarkTheme: Boolean = false,
-    paperSpacing: PaperSpacing,
-    customLineSpacingDp: Float = paperSpacing.spacingDp.value,
-    showMarginLine: Boolean,
-    allowFingerDrawing: Boolean,
-    stylusPressureEnabled: Boolean = true,
-    stylusPressureCurve: com.inknote.app.data.preferences.StylusPressureCurve =
-        com.inknote.app.data.preferences.StylusPressureCurve.BALANCED,
-    stylusPressureStrength: Float = 1.0f,
-    stylusHoverCursorEnabled: Boolean = true,
-    scribbleToEraseEnabled: Boolean = true,
-    isAutoConvertEnabled: Boolean = false,
-    onTransformGesture: (centroid: Offset, panChange: Offset, zoomChange: Float) -> Unit,
-    onStrokeStarted: () -> Unit,
-    onStrokeCompleted: (DrawingStroke) -> Unit,
-    onScribbleErase: (List<StrokePoint>) -> Boolean = { false },
-    onShapeCompleted: (NoteShape) -> Unit,
-    onSelectShapeAt: (Offset) -> Boolean,
-    onTapeCompleted: (com.inknote.app.model.NoteTape) -> Unit = {},
-    onToggleTapeAt: (Offset) -> Boolean = { false },
-    onRevealLockedImage: (String) -> Unit = {},
-    onEraseSegment: (fromX: Float, fromY: Float, toX: Float, toY: Float, pressure: Float) -> Unit,
-    onEraseFinished: () -> Unit,
-    onEraseByLasso: (List<Offset>) -> Unit = {},
-    onLassoPolygonCompleted: (List<Offset>) -> Unit,
-    onAudioTap: (Offset) -> Unit,
-    onToggleEraserShortcut: () -> Unit,
-    rulerState: VirtualRulerState = VirtualRulerState(),
-    isReadingMode: Boolean = false,
-    pageScrollDirection: PageScrollDirection = PageScrollDirection.VERTICAL,
-    currentPageIndex: Int = 0,
-    onHorizontalSwipeProgress: (Float) -> Unit = {},
-    onHorizontalSwipeEnd: (commitDelta: Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    // @Immutable holder alanlarını yerel sabitlere aç (sıfır ekstra recomposition)
+    val strokes = content.strokes
+    val shapes = content.shapes
+    val tapes = content.tapes
+    val layers = content.layers
+    val activeLayerId = content.activeLayerId
+    val canDrawOnActiveLayer = content.canDrawOnActiveLayer
+    val backgroundImages = content.backgroundImages
+    val lockedImages = content.lockedImages
+    val pageFormat = content.pageFormat
+    val pageCount = content.pageCount
+    val pageOverrides = content.pageOverrides
+    val audioState = content.audioState
+    val isAudioListenMode = content.isAudioListenMode
+    val lassoSelection = content.lassoSelection
+    val liveLassoTransform = content.liveLassoTransform
+    val rulerState = content.rulerState
+    val isReadingMode = content.isReadingMode
+    val pageScrollDirection = content.pageScrollDirection
+    val currentPageIndex = content.currentPageIndex
+
+    val activeTool = toolConfig.activeTool
+    val penType = toolConfig.penType
+    val penSettings = toolConfig.penSettings
+    val shapeSettings = toolConfig.shapeSettings
+    val activeTapeColor = toolConfig.activeTapeColor
+    val activeTapeThicknessPx = toolConfig.activeTapeThicknessPx
+    val eraserSizePx = toolConfig.eraserSizePx
+    val eraserPressureSensitive = toolConfig.eraserPressureSensitive
+    val eraserMode = toolConfig.eraserMode
+    val lassoMode = toolConfig.lassoMode
+    val lassoShapeMode = toolConfig.lassoShapeMode
+    val allowFingerDrawing = toolConfig.allowFingerDrawing
+    val stylusPressureEnabled = toolConfig.stylusPressureEnabled
+    val stylusPressureCurve = toolConfig.stylusPressureCurve
+    val stylusPressureStrength = toolConfig.stylusPressureStrength
+    val stylusHoverCursorEnabled = toolConfig.stylusHoverCursorEnabled
+    val scribbleToEraseEnabled = toolConfig.scribbleToEraseEnabled
+    val isAutoConvertEnabled = toolConfig.isAutoConvertEnabled
+
+    val paperStyle = paperConfig.paperStyle
+    val paperTheme = paperConfig.paperTheme
+    val isAppDarkTheme = paperConfig.isAppDarkTheme
+    val paperSpacing = paperConfig.paperSpacing
+    val customLineSpacingDp = paperConfig.customLineSpacingDp
+    val showMarginLine = paperConfig.showMarginLine
+
+    val onTransformGesture = interactions.onTransformGesture
+    val onStrokeStarted = interactions.onStrokeStarted
+    val onStrokeCompleted = interactions.onStrokeCompleted
+    val onScribbleErase = interactions.onScribbleErase
+    val onShapeCompleted = interactions.onShapeCompleted
+    val onSelectShapeAt = interactions.onSelectShapeAt
+    val onTapeCompleted = interactions.onTapeCompleted
+    val onToggleTapeAt = interactions.onToggleTapeAt
+    val onRevealLockedImage = interactions.onRevealLockedImage
+    val onEraseSegment = interactions.onEraseSegment
+    val onEraseFinished = interactions.onEraseFinished
+    val onEraseByLasso = interactions.onEraseByLasso
+    val onLassoPolygonCompleted = interactions.onLassoPolygonCompleted
+    val onAudioTap = interactions.onAudioTap
+    val onToggleEraserShortcut = interactions.onToggleEraserShortcut
+    val onHorizontalSwipeProgress = interactions.onHorizontalSwipeProgress
+    val onHorizontalSwipeEnd = interactions.onHorizontalSwipeEnd
+
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val graphicsContext = LocalGraphicsContext.current

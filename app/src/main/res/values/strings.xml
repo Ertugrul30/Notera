@@ -51,4 +51,71 @@
     <string name="editor_saved">Kaydedildi</string>
     <string name="editor_saving">Kaydediliyor…</string>
     <string name="pdf_share_chooser">PDF olarak paylaş</string>
+
+    <!-- R6: Genel Aksiyonlar & Diyaloglar -->
+    <string name="action_close">Kapat</string>
+    <string name="action_cancel">İptal</string>
+    <string name="action_apply">Uygula</string>
+    <string name="action_default">Varsayılan</string>
+    <string name="action_ok">Tamam</string>
+    <string name="action_copy">Kopyala</string>
+    <string name="action_remove">Kaldır</string>
+    <string name="action_download">İndir</string>
+    <string name="action_skip">Atla</string>
+    <string name="action_later">Sonra</string>
+    <string name="action_show_all">Tümünü Göster</string>
+
+    <!-- R6: Ana Ekran (HomeScreen) -->
+    <string name="home_settings">Ayarlar</string>
+    <string name="home_import_document">Belge İçe Aktar</string>
+    <string name="home_new_blank_note">Yeni Boş Not</string>
+    <string name="home_trash_empty_action">Boşalt</string>
+    <string name="home_trash_empty_title">Çöp Kutusunu Boşalt</string>
+    <string name="home_trash_empty_message">Çöp kutusundaki tüm notlar kalıcı olarak silinecek. Devam etmek istiyor musunuz?</string>
+    <string name="home_delete_permanently">Kalıcı Sil</string>
+    <string name="home_notebook_cover_pattern">Kapak Deseni</string>
+    <string name="home_pin_label">4 Haneli PIN</string>
+    <string name="home_update_download">İndir ve Güncelle</string>
+
+    <!-- R6: Editör Ekranı (EditorScreen) -->
+    <string name="editor_open_in_new_tab">Yeni Sekmede Not Aç</string>
+    <string name="editor_new_blank_note_plus">+ Yeni Boş Not</string>
+    <string name="editor_open_new_note">Yeni Not Aç</string>
+    <string name="editor_new_window">Yeni Pencere</string>
+    <string name="editor_crop_image">Fotoğrafı Kırp</string>
+    <string name="editor_lock_image">Kilitle (Üzerine Çiz)</string>
+    <string name="editor_fit_page">Tam Sayfayı Sığdır</string>
+    <string name="editor_ocr_result_title">OCR Metin Sonucu</string>
+    <string name="editor_add_to_note">Nota Ekle</string>
+    <string name="editor_search_in_note">Not İçi Arama</string>
+    <string name="editor_search_in_note_hint">Metin bloklarında ara…</string>
+
+    <!-- R6: Yüzen Araç Çubuğu & Popoverlar (FloatingEditorToolbar) -->
+    <string name="toolbar_tape_title">Çalışma Bandı (Ezber)</string>
+    <string name="toolbar_tape_thickness">Şerit Kalınlığı</string>
+    <string name="toolbar_tape_reveal_all">Tümünü Aç</string>
+    <string name="toolbar_tape_hide_all">Gizle</string>
+    <string name="toolbar_font_add_ttf">.ttf Font Ekle</string>
+    <string name="toolbar_font_convert_now">Şimdi Fonta Çevir</string>
+    <string name="toolbar_customize_title">Araç Çubuğunu Özelleştir</string>
+
+    <!-- R6: Ayarlar Ekranı (SettingsScreen) -->
+    <string name="settings_open_source_licenses">Açık Kaynak Lisansları</string>
+    <string name="settings_splash_style_title">Başlangıç Animasyonu Stili</string>
+    <string name="settings_custom_theme_title">Özel Renk Teması</string>
+    <string name="settings_default_paper_title">Varsayılan Kağıt Şablonu</string>
+    <string name="settings_add_ttf_from_device">Cihazdan .ttf Font Ekle</string>
+    <string name="settings_model_ready">Hazır</string>
+    <string name="settings_model_downloading">Türkçe model indiriliyor…</string>
+    <string name="settings_model_not_installed">Yüklü değil</string>
+    <string name="settings_model_redownload">Yeniden İndir</string>
+    <string name="settings_drive_connect">Google Drive Bağla &amp; Oto-Yedekle</string>
+    <string name="settings_drive_restore">Google Drive\'dan Yedek Geri Yükle</string>
+    <string name="settings_drive_backup_now">Şimdi Yedekle</string>
+    <string name="settings_drive_restore_short">Geri Yükle</string>
+    <string name="settings_drive_disconnect">Google Drive Bağlantısını Kes</string>
+    <string name="settings_local_backup_create">Tam Yedek Al</string>
+    <string name="settings_local_backup_restore">Yedek Yükle</string>
+    <string name="settings_update_checking">Kontrol Ediliyor…</string>
+    <string name="settings_update_check">Güncellemeleri Denetle</string>
 </resources>

@@ -30,12 +30,13 @@ data class SavedNoteImage(
  */
 object SimpleImageManager {
 
+    private const val TAG = "SimpleImageManager"
     private const val IMAGES_SUBDIR = "note_images"
     private const val MAX_EDGE_PX = 2048
 
     suspend fun savePickedImage(context: Context, uri: Uri): Result<SavedNoteImage> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            com.inknote.app.util.runCatchingLogged(TAG, "savePickedImage($uri)") {
                 val appContext = context.applicationContext
 
                 // 1. Tek seferde InputStream üzerinden BitmapFactory.decodeStream ile oku

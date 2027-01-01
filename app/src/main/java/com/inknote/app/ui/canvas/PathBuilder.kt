@@ -260,7 +260,7 @@ object PathBuilder {
      * Dalgalı (`DashStyle.WAVY`) veya Zikzak (`DashStyle.ZIGZAG`) çizgi kalemi için hem serbest kavislerde
      * hem düz/yatay çizgilerde yay-uzunluğu (arc-length) bazlı `(x, y)` koordinat dizisi üretir.
      */
-    private fun computeWavePolyline(
+    internal fun computeWavePolyline(
         points: List<StrokePoint>,
         baseWidth: Float,
         isZigzag: Boolean,

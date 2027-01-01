@@ -143,6 +143,10 @@ import com.inknote.app.ui.components.VirtualRulerState
 import androidx.compose.ui.unit.sp
 import com.inknote.app.model.PaperTheme
 import kotlinx.coroutines.launch
+import com.inknote.app.ui.canvas.CanvasContentState
+import com.inknote.app.ui.canvas.CanvasInteractions
+import com.inknote.app.ui.canvas.CanvasPaperConfig
+import com.inknote.app.ui.canvas.CanvasToolConfig
 import com.inknote.app.ui.canvas.DrawingCanvas
 import com.inknote.app.ui.components.AudioRecordingsSheet
 import com.inknote.app.ui.components.ClearConfirmDialog
@@ -299,7 +303,7 @@ fun SplitEditorHost(
     if (showTabPicker) {
         AlertDialog(
             onDismissRequest = { showTabPicker = false },
-            title = { Text("Yeni Sekmede Not Aç") },
+            title = { Text(stringResource(R.string.editor_open_in_new_tab)) },
             text = {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -338,11 +342,11 @@ fun SplitEditorHost(
                         showTabPicker = false
                     }
                 }) {
-                    Text("+ Yeni Boş Not")
+                    Text(stringResource(R.string.editor_new_blank_note_plus))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showTabPicker = false }) { Text("Kapat") }
+                TextButton(onClick = { showTabPicker = false }) { Text(stringResource(R.string.action_close)) }
             }
         )
     }
@@ -387,7 +391,7 @@ fun SplitEditorHost(
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Yeni Not Aç", maxLines = 1)
+                        Text(stringResource(R.string.editor_open_new_note), maxLines = 1)
                     }
                     OutlinedButton(
                         onClick = {
@@ -405,7 +409,7 @@ fun SplitEditorHost(
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Yeni Pencere", maxLines = 1)
+                        Text(stringResource(R.string.editor_new_window), maxLines = 1)
                     }
                 }
 
@@ -789,7 +793,8 @@ fun EditorScreen(
                 }
         ) {
             // 2a. Çizim tuvali (Stylus yazar/siler, Parmak kaydırır/yakınlaştırır, Fosforlu alt katmanda)
-            DrawingCanvas(
+            val lockedImages = remember(uiState.images) { uiState.images.filter { it.isLocked } }
+            val canvasContentState = CanvasContentState(
                 strokes = uiState.strokes,
                 shapes = uiState.shapes,
                 tapes = uiState.tapes,
@@ -797,13 +802,20 @@ fun EditorScreen(
                 activeLayerId = uiState.activeLayerId,
                 canDrawOnActiveLayer = uiState.canDrawOnActiveLayer,
                 backgroundImages = uiState.backgroundImages,
-                lockedImages = uiState.images.filter { it.isLocked },
+                lockedImages = lockedImages,
                 pageFormat = uiState.pageFormat,
                 pageCount = uiState.pageCount,
                 pageOverrides = uiState.pageOverrides,
-                transformFlow = viewModel.transformFlow,
                 audioState = uiState.audioState,
                 isAudioListenMode = uiState.isAudioListenMode,
+                lassoSelection = uiState.lassoSelection,
+                liveLassoTransform = liveLassoTransform,
+                rulerState = rulerState,
+                isReadingMode = uiState.isReadingMode,
+                pageScrollDirection = uiState.pageScrollDirection,
+                currentPageIndex = (currentPageNumber - 1).coerceAtLeast(0)
+            )
+            val canvasToolConfig = CanvasToolConfig(
                 activeTool = uiState.activeTool,
                 penType = uiState.selectedPenType,
                 penSettings = uiState.activePenSettings,
@@ -815,52 +827,61 @@ fun EditorScreen(
                 eraserPressureSensitive = uiState.eraserSettings.pressureSensitive,
                 lassoMode = uiState.lassoSettings.mode,
                 lassoShapeMode = uiState.lassoShapeMode,
-                lassoSelection = uiState.lassoSelection,
-                liveLassoTransform = liveLassoTransform,
-                paperStyle = uiState.paperStyle,
-                paperTheme = uiState.paperTheme,
-                isAppDarkTheme = isAppDark,
-                paperSpacing = uiState.paperSpacing,
-                customLineSpacingDp = uiState.customLineSpacingDp,
-                showMarginLine = uiState.showMarginLine,
                 allowFingerDrawing = uiState.allowFingerDrawing,
                 stylusPressureEnabled = uiState.stylusPressureEnabled,
                 stylusPressureCurve = uiState.stylusPressureCurve,
                 stylusPressureStrength = uiState.stylusPressureStrength,
                 stylusHoverCursorEnabled = uiState.stylusHoverCursorEnabled,
                 scribbleToEraseEnabled = uiState.scribbleToEraseEnabled,
-                isAutoConvertEnabled = uiState.isAutoConvertEnabled,
-                onTransformGesture = viewModel::onTransformGesture,
-                onStrokeStarted = viewModel::onStrokeStarted,
-                onStrokeCompleted = viewModel::onStrokeCompleted,
-                onScribbleErase = viewModel::eraseByScribble,
-                onShapeCompleted = viewModel::addShape,
-                onSelectShapeAt = viewModel::selectShapeAt,
-                onTapeCompleted = viewModel::addTape,
-                onToggleTapeAt = viewModel::toggleTapeAt,
-                onRevealLockedImage = { id -> revealedLockedImageId = id },
-                onEraseSegment = viewModel::eraseAlongSegment,
-                onEraseByLasso = viewModel::eraseByLasso,
-                onEraseFinished = viewModel::onEraseGestureFinished,
-                onLassoPolygonCompleted = viewModel::selectByLassoPolygon,
-                onAudioTap = viewModel::seekAudioByCanvasTap,
-                onToggleEraserShortcut = viewModel::toggleEraserShortcut,
-                rulerState = rulerState,
-                isReadingMode = uiState.isReadingMode,
-                pageScrollDirection = uiState.pageScrollDirection,
-                currentPageIndex = (currentPageNumber - 1).coerceAtLeast(0),
-                onHorizontalSwipeProgress = { prog ->
-                    editorScope.launch { bookTurnAnim.snapTo(prog) }
-                },
-                onHorizontalSwipeEnd = { commitDelta ->
-                    if (commitDelta == 0) {
-                        editorScope.launch {
-                            bookTurnAnim.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
+                isAutoConvertEnabled = uiState.isAutoConvertEnabled
+            )
+            val canvasPaperConfig = CanvasPaperConfig(
+                paperStyle = uiState.paperStyle,
+                paperTheme = uiState.paperTheme,
+                isAppDarkTheme = isAppDark,
+                paperSpacing = uiState.paperSpacing,
+                customLineSpacingDp = uiState.customLineSpacingDp,
+                showMarginLine = uiState.showMarginLine
+            )
+            val latestCurrentPageNumber by rememberUpdatedState(currentPageNumber)
+            val latestCommitBookPageTurn by rememberUpdatedState(::commitBookPageTurn)
+            val canvasInteractions = remember(viewModel) {
+                CanvasInteractions(
+                    onTransformGesture = viewModel::onTransformGesture,
+                    onStrokeStarted = viewModel::onStrokeStarted,
+                    onStrokeCompleted = viewModel::onStrokeCompleted,
+                    onScribbleErase = viewModel::eraseByScribble,
+                    onShapeCompleted = viewModel::addShape,
+                    onSelectShapeAt = viewModel::selectShapeAt,
+                    onTapeCompleted = viewModel::addTape,
+                    onToggleTapeAt = viewModel::toggleTapeAt,
+                    onRevealLockedImage = { id -> revealedLockedImageId = id },
+                    onEraseSegment = viewModel::eraseAlongSegment,
+                    onEraseByLasso = viewModel::eraseByLasso,
+                    onEraseFinished = viewModel::onEraseGestureFinished,
+                    onLassoPolygonCompleted = viewModel::selectByLassoPolygon,
+                    onAudioTap = viewModel::seekAudioByCanvasTap,
+                    onToggleEraserShortcut = viewModel::toggleEraserShortcut,
+                    onHorizontalSwipeProgress = { prog ->
+                        editorScope.launch { bookTurnAnim.snapTo(prog) }
+                    },
+                    onHorizontalSwipeEnd = { commitDelta ->
+                        if (commitDelta == 0) {
+                            editorScope.launch {
+                                bookTurnAnim.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
+                            }
+                        } else {
+                            latestCommitBookPageTurn(latestCurrentPageNumber - 1 + commitDelta, true)
                         }
-                    } else {
-                        commitBookPageTurn(currentPageNumber - 1 + commitDelta, fromLiveGesture = true)
                     }
-                },
+                )
+            }
+            DrawingCanvas(
+                content = canvasContentState,
+                toolConfig = canvasToolConfig,
+                paperConfig = canvasPaperConfig,
+                interactions = canvasInteractions,
+                transformFlow = viewModel.transformFlow,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -982,13 +1003,13 @@ fun EditorScreen(
                         onClick = { showCropDialog = true },
                         shape = RoundedCornerShape(20.dp)
                     ) {
-                        Text("Fotoğrafı Kırp", fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.editor_crop_image), fontWeight = FontWeight.SemiBold)
                     }
                     androidx.compose.material3.FilledTonalButton(
                         onClick = { viewModel.toggleLockImage(selectedImgObj.id) },
                         shape = RoundedCornerShape(20.dp)
                     ) {
-                        Text("Kilitle (Üzerine Çiz)", fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.editor_lock_image), fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -1326,7 +1347,7 @@ fun EditorScreen(
                     if (uiState.pageFormat.isBounded) {
                         HorizontalDivider()
                         DropdownMenuItem(
-                            text = { Text("Tam Sayfayı Sığdır") },
+                            text = { Text(stringResource(R.string.editor_fit_page)) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.FitScreen,
@@ -1382,7 +1403,7 @@ fun EditorScreen(
         val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
         AlertDialog(
             onDismissRequest = { ocrResultText = null },
-            title = { Text("OCR Metin Sonucu") },
+            title = { Text(stringResource(R.string.editor_ocr_result_title)) },
             text = {
                 OutlinedTextField(
                     value = extracted,
@@ -1397,7 +1418,7 @@ fun EditorScreen(
                     viewModel.insertOcrTextBlock(extracted)
                     ocrResultText = null
                 }) {
-                    Text("Nota Ekle")
+                    Text(stringResource(R.string.editor_add_to_note))
                 }
             },
             dismissButton = {
@@ -1406,10 +1427,10 @@ fun EditorScreen(
                         clipboard.setText(androidx.compose.ui.text.AnnotatedString(extracted))
                         ocrResultText = null
                     }) {
-                        Text("Kopyala")
+                        Text(stringResource(R.string.action_copy))
                     }
                     TextButton(onClick = { ocrResultText = null }) {
-                        Text("Kapat")
+                        Text(stringResource(R.string.action_close))
                     }
                 }
             }
@@ -1659,7 +1680,7 @@ private fun InNoteSearchDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("Not İçi Arama", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.editor_search_in_note), fontWeight = FontWeight.SemiBold)
             }
         },
         text = {
@@ -1667,7 +1688,7 @@ private fun InNoteSearchDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Metin bloklarında ara...") },
+                    placeholder = { Text(stringResource(R.string.editor_search_in_note_hint)) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -1723,7 +1744,7 @@ private fun InNoteSearchDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Kapat") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
         }
     )
 }

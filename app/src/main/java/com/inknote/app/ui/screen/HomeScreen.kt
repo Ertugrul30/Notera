@@ -95,6 +95,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.inknote.app.R
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -304,7 +306,7 @@ fun HomeScreen(
                         selected = false,
                         onClick = onOpenSettings,
                         icon = { Icon(Icons.Rounded.Settings, contentDescription = "Ayarlar") },
-                        label = { Text("Ayarlar") }
+                        label = { Text(stringResource(R.string.home_settings)) }
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                 }
@@ -543,7 +545,7 @@ fun HomeScreen(
                                     }
                                     if (uiState.trashedNotes.isNotEmpty()) {
                                         OutlinedButton(onClick = { showEmptyTrashDialog = true }) {
-                                            Text("Boşalt")
+                                            Text(stringResource(R.string.home_trash_empty_action))
                                         }
                                     }
                                 }
@@ -649,16 +651,16 @@ fun HomeScreen(
     deletingNotebook?.let { nb ->
         AlertDialog(
             onDismissRequest = { deletingNotebook = null },
-            title = { Text("Defteri Sil") },
+            title = { Text(stringResource(R.string.notebook_delete_title)) },
             text = { Text("\"${nb.title}\" defteri ve içindeki tüm notlar kalıcı olarak silinecek.") },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteNotebook(nb.id)
                     deletingNotebook = null
-                }) { Text("Sil", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.edit_text_delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { deletingNotebook = null }) { Text("Vazgeç") }
+                TextButton(onClick = { deletingNotebook = null }) { Text(stringResource(R.string.clear_dialog_cancel)) }
             }
         )
     }
@@ -666,16 +668,16 @@ fun HomeScreen(
     if (showEmptyTrashDialog) {
         AlertDialog(
             onDismissRequest = { showEmptyTrashDialog = false },
-            title = { Text("Çöp Kutusunu Boşalt") },
-            text = { Text("Çöp kutusundaki tüm notlar kalıcı olarak silinecek. Devam etmek istiyor musunuz?") },
+            title = { Text(stringResource(R.string.home_trash_empty_title)) },
+            text = { Text(stringResource(R.string.home_trash_empty_message)) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.emptyTrash()
                     showEmptyTrashDialog = false
-                }) { Text("Kalıcı Sil", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.home_delete_permanently), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { showEmptyTrashDialog = false }) { Text("Vazgeç") }
+                TextButton(onClick = { showEmptyTrashDialog = false }) { Text(stringResource(R.string.clear_dialog_cancel)) }
             }
         )
     }
@@ -786,16 +788,16 @@ fun HomeScreen(
                     shape = RoundedCornerShape(20.dp),
                     onClick = { viewModel.downloadAndInstallAvailableUpdate(context) }
                 ) {
-                    Text("İndir ve Güncelle", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.home_update_download), fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = viewModel::skipAvailableUpdate) {
-                        Text("Atla", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.action_skip), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = viewModel::dismissUpdateDialog) {
-                        Text("Sonra")
+                        Text(stringResource(R.string.action_later))
                     }
                 }
             }
@@ -980,7 +982,7 @@ private fun NotebookShelfSection(
             )
             if (selectedNotebookId != null) {
                 TextButton(onClick = { onSelectNotebook(null) }) {
-                    Text("Tümünü Göster")
+                    Text(stringResource(R.string.action_show_all))
                 }
             }
         }
@@ -1756,21 +1758,21 @@ private fun ExpandableHomeFab(
                 ExtendedFloatingActionButton(
                     onClick = onNewNotebook,
                     icon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, tint = actionIconTint) },
-                    text = { Text("Yeni Defter", color = actionContent) },
+                    text = { Text(stringResource(R.string.home_new_notebook), color = actionContent) },
                     containerColor = actionBg,
                     contentColor = actionContent
                 )
                 ExtendedFloatingActionButton(
                     onClick = onImportDocument,
                     icon = { Icon(Icons.Rounded.Description, contentDescription = null, tint = actionIconTint) },
-                    text = { Text("Belge İçe Aktar", color = actionContent) },
+                    text = { Text(stringResource(R.string.home_import_document), color = actionContent) },
                     containerColor = actionBg,
                     contentColor = actionContent
                 )
                 ExtendedFloatingActionButton(
                     onClick = onNewBlankNote,
                     icon = { Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null, tint = actionIconTint) },
-                    text = { Text("Yeni Boş Not", color = actionContent) },
+                    text = { Text(stringResource(R.string.home_new_blank_note), color = actionContent) },
                     containerColor = actionBg,
                     contentColor = actionContent
                 )
@@ -1864,7 +1866,7 @@ private fun NotebookEditorDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Defter Adı") },
+                    label = { Text(stringResource(R.string.notebook_name_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1873,7 +1875,7 @@ private fun NotebookEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Kapak Rengi", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.notebook_cover_color), style = MaterialTheme.typography.labelLarge)
                     Text(
                         text = selectedHex.uppercase(Locale.US),
                         style = MaterialTheme.typography.labelSmall,
@@ -1926,7 +1928,7 @@ private fun NotebookEditorDialog(
                     }
                 }
                 if (onConfirmCoverStyle != null) {
-                    Text("Kapak Deseni", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.home_notebook_cover_pattern), style = MaterialTheme.typography.labelLarge)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1968,7 +1970,7 @@ private fun NotebookEditorDialog(
                                     clearPhoto = true
                                 }
                             ) {
-                                Text("Kaldır", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                                Text(stringResource(R.string.action_remove), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                             }
                         }
                     }
@@ -1998,17 +2000,17 @@ private fun NotebookEditorDialog(
                 },
                 enabled = name.isNotBlank()
             ) {
-                Text("Kaydet")
+                Text(stringResource(R.string.edit_text_save))
             }
         },
         dismissButton = {
             Row {
                 if (onDelete != null) {
                     TextButton(onClick = onDelete) {
-                        Text("Sil", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.edit_text_delete), color = MaterialTheme.colorScheme.error)
                     }
                 }
-                TextButton(onClick = onDismiss) { Text("Vazgeç") }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.clear_dialog_cancel)) }
             }
         }
     )
@@ -2090,7 +2092,7 @@ private fun NotebookPinDialog(
                         pinInput = digits
                         errorText = null
                     },
-                    label = { Text("4 Haneli PIN") },
+                    label = { Text(stringResource(R.string.home_pin_label)) },
                     singleLine = true,
                     visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                     isError = errorText != null,
@@ -2122,7 +2124,7 @@ private fun NotebookPinDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Vazgeç") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.clear_dialog_cancel)) }
         }
     )
 }

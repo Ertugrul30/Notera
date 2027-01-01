@@ -29,13 +29,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.EventNote
+import androidx.compose.material.icons.automirrored.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FolderSpecial
@@ -43,7 +44,6 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Park
 import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -494,9 +494,9 @@ private fun CategoryPillChip(
 
 private fun categoryIcon(category: StickerCategory): ImageVector = when (category) {
     StickerCategory.RECENT -> Icons.Rounded.History
-    StickerCategory.STICKY_NOTES -> Icons.Rounded.StickyNote2
+    StickerCategory.STICKY_NOTES -> Icons.AutoMirrored.Rounded.StickyNote2
     StickerCategory.STUDY -> Icons.Rounded.School
-    StickerCategory.PLANNING -> Icons.Rounded.EventNote
+    StickerCategory.PLANNING -> Icons.AutoMirrored.Rounded.EventNote
     StickerCategory.WEATHER -> Icons.Rounded.WbSunny
     StickerCategory.CUTE -> Icons.Rounded.Favorite
     StickerCategory.NATURE -> Icons.Rounded.Park
