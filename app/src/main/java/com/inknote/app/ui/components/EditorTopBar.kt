@@ -211,7 +211,7 @@ fun EditorTopBar(
                 IconButton(onClick = onBackClick, modifier = Modifier.size(38.dp)) {
                     Icon(
                         imageVector = if (isSecondaryPane) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = if (isSecondaryPane) "Yan Ekranı Kapat" else stringResource(R.string.editor_back),
+                        contentDescription = if (isSecondaryPane) stringResource(R.string.editor_close_split_pane) else stringResource(R.string.editor_back),
                         tint = colors.contentPrimary,
                         modifier = Modifier.size(21.dp)
                     )
@@ -240,16 +240,22 @@ fun EditorTopBar(
                         )
                         Icon(
                             imageVector = Icons.Rounded.Edit,
-                            contentDescription = "Başlığı Düzenle",
+                            contentDescription = stringResource(R.string.editor_edit_title),
                             tint = colors.contentSecondary.copy(alpha = 0.7f),
                             modifier = Modifier.size(13.dp)
                         )
                     }
                     Text(
                         text = when {
-                            audioState.isRecording -> "Kayıt • ${formatTopBarTime(audioState.recordingElapsedMs)}"
-                            audioState.isPlaying -> "Dinleniyor • ${formatTopBarTime(audioState.playbackPositionMs)}"
-                            isReadingMode -> "Okuma Modu"
+                            audioState.isRecording -> stringResource(
+                                R.string.editor_status_recording,
+                                formatTopBarTime(audioState.recordingElapsedMs)
+                            )
+                            audioState.isPlaying -> stringResource(
+                                R.string.editor_status_playing,
+                                formatTopBarTime(audioState.playbackPositionMs)
+                            )
+                            isReadingMode -> stringResource(R.string.editor_reading_mode)
                             isSaving -> stringResource(R.string.editor_saving)
                             else -> stringResource(R.string.editor_saved)
                         },
@@ -345,7 +351,11 @@ fun EditorTopBar(
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                                    contentDescription = if (isReadingMode) "Okuma Modunu Kapat" else "Okuma Modu",
+                                    contentDescription = if (isReadingMode) {
+                                        stringResource(R.string.editor_reading_mode_off)
+                                    } else {
+                                        stringResource(R.string.editor_reading_mode)
+                                    },
                                     tint = if (isReadingMode) colors.primaryAccent else colors.contentPrimary,
                                     modifier = Modifier.size(19.dp)
                                 )
@@ -402,7 +412,7 @@ fun EditorTopBar(
                             shape = RoundedCornerShape(18.dp)
                         ) {
                             DropdownMenuItem(
-                                text = { Text("PDF Olarak Paylaş") },
+                                text = { Text(stringResource(R.string.editor_share_pdf)) },
                                 leadingIcon = { Icon(Icons.Rounded.PictureAsPdf, contentDescription = null) },
                                 onClick = {
                                     exportMenuExpanded = false
@@ -411,7 +421,7 @@ fun EditorTopBar(
                             )
                             if (onExportPngClick != null) {
                                 DropdownMenuItem(
-                                    text = { Text("PNG Görsel (Kağıtlı)") },
+                                    text = { Text(stringResource(R.string.editor_export_png_paper)) },
                                     leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
                                     onClick = {
                                         exportMenuExpanded = false
@@ -421,7 +431,7 @@ fun EditorTopBar(
                             }
                             if (onExportTransparentPngClick != null) {
                                 DropdownMenuItem(
-                                    text = { Text("PNG Görsel (Şeffaf Arka Plan)") },
+                                    text = { Text(stringResource(R.string.editor_export_png_transparent)) },
                                     leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
                                     onClick = {
                                         exportMenuExpanded = false
@@ -444,7 +454,7 @@ fun EditorTopBar(
                         ) { tint ->
                             Icon(
                                 imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = "Diğer Araçlar",
+                                contentDescription = stringResource(R.string.editor_more_tools),
                                 tint = tint,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -467,7 +477,7 @@ fun EditorTopBar(
                         shape = RoundedCornerShape(20.dp)
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Katmanlar") },
+                            text = { Text(stringResource(R.string.editor_layers)) },
                             leadingIcon = { Icon(Icons.Rounded.Layers, contentDescription = null) },
                             onClick = {
                                 moreMenuExpanded = false
@@ -475,7 +485,15 @@ fun EditorTopBar(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text(if (audioState.isRecording) "Ses Kaydını Durdur" else "Ses Kaydı Başlat") },
+                            text = {
+                                Text(
+                                    if (audioState.isRecording) {
+                                        stringResource(R.string.editor_stop_recording)
+                                    } else {
+                                        stringResource(R.string.editor_start_recording)
+                                    }
+                                )
+                            },
                             leadingIcon = {
                                 Icon(
                                     imageVector = if (audioState.isRecording) Icons.Rounded.Stop else Icons.Rounded.Mic,
@@ -490,7 +508,7 @@ fun EditorTopBar(
                         )
                         if (audioRecordingsCount > 0) {
                             DropdownMenuItem(
-                                text = { Text("Ses Kayıtları ($audioRecordingsCount)") },
+                                text = { Text(stringResource(R.string.editor_recordings_count, audioRecordingsCount)) },
                                 leadingIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null) },
                                 onClick = {
                                     moreMenuExpanded = false
@@ -501,7 +519,7 @@ fun EditorTopBar(
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                         if (onToggleRulerClick != null) {
                             DropdownMenuItem(
-                                text = { Text("Sanal Cetvel") },
+                                text = { Text(stringResource(R.string.editor_virtual_ruler)) },
                                 leadingIcon = { Icon(Icons.Rounded.Straighten, contentDescription = null) },
                                 trailingIcon = if (isRulerActive) {
                                     { Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(18.dp)) }
@@ -514,7 +532,7 @@ fun EditorTopBar(
                         }
                         if (onOpenSearchClick != null) {
                             DropdownMenuItem(
-                                text = { Text("Not İçi Arama") },
+                                text = { Text(stringResource(R.string.editor_search_in_note)) },
                                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                                 onClick = {
                                     moreMenuExpanded = false
@@ -524,7 +542,7 @@ fun EditorTopBar(
                         }
                         if (onOpenOutlineClick != null) {
                             DropdownMenuItem(
-                                text = { Text("Anahat (İçindekiler)") },
+                                text = { Text(stringResource(R.string.editor_outline)) },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, contentDescription = null) },
                                 onClick = {
                                     moreMenuExpanded = false
@@ -534,7 +552,7 @@ fun EditorTopBar(
                         }
                         if (onOpenDocumentScannerClick != null) {
                             DropdownMenuItem(
-                                text = { Text("Belge Tara (Kamera)") },
+                                text = { Text(stringResource(R.string.editor_scan_document)) },
                                 leadingIcon = { Icon(Icons.Rounded.DocumentScanner, contentDescription = null) },
                                 onClick = {
                                     moreMenuExpanded = false
@@ -544,7 +562,7 @@ fun EditorTopBar(
                         }
                         if (onRunOcrClick != null) {
                             DropdownMenuItem(
-                                text = { Text("Görsel / PDF Metin Oku (OCR)") },
+                                text = { Text(stringResource(R.string.editor_ocr)) },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.TextSnippet, contentDescription = null) },
                                 onClick = {
                                     moreMenuExpanded = false
@@ -554,7 +572,7 @@ fun EditorTopBar(
                         }
                         if (onOpenTagsClick != null) {
                             DropdownMenuItem(
-                                text = { Text("Etiketler (#Tags)") },
+                                text = { Text(stringResource(R.string.editor_tags)) },
                                 leadingIcon = { Icon(Icons.Rounded.Tag, contentDescription = null) },
                                 trailingIcon = if (hasTags) {
                                     { Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(18.dp)) }
@@ -567,7 +585,15 @@ fun EditorTopBar(
                         }
                         if (onToggleSplitClick != null) {
                             DropdownMenuItem(
-                                text = { Text(if (isSplitActive) "Bölünmüş Ekranı Yönet" else "Bölünmüş Ekran") },
+                                text = {
+                                    Text(
+                                        if (isSplitActive) {
+                                            stringResource(R.string.editor_manage_split_screen)
+                                        } else {
+                                            stringResource(R.string.editor_split_screen)
+                                        }
+                                    )
+                                },
                                 leadingIcon = { Icon(Icons.Rounded.VerticalSplit, contentDescription = null) },
                                 trailingIcon = if (isSplitActive) {
                                     { Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.primaryAccent, modifier = Modifier.size(18.dp)) }
@@ -621,6 +647,8 @@ private fun TopBarAudioRecordButton(
 ) {
     val haptic = LocalHapticFeedback.current
     val isRecording = audioState.isRecording
+    val stopRecordingDescription = stringResource(R.string.editor_stop_recording)
+    val audioRecordLongPressDescription = stringResource(R.string.editor_audio_record_long_press)
 
     val infinite = rememberInfiniteTransition(label = "topRecPulse")
     val dotAlpha by infinite.animateFloat(
@@ -658,7 +686,7 @@ private fun TopBarAudioRecordButton(
             )
             .padding(horizontal = if (isRecording) 10.dp else 8.dp)
             .semantics {
-                contentDescription = if (isRecording) "Ses Kaydını Durdur" else "Ses Kaydı (Uzun bas: Kayıtlar)"
+                contentDescription = if (isRecording) stopRecordingDescription else audioRecordLongPressDescription
             },
         contentAlignment = Alignment.Center
     ) {
@@ -682,7 +710,7 @@ private fun TopBarAudioRecordButton(
                 )
                 Icon(
                     imageVector = Icons.Rounded.Stop,
-                    contentDescription = "Durdur",
+                    contentDescription = stringResource(R.string.editor_stop),
                     tint = Color.White,
                     modifier = Modifier.size(16.dp)
                 )
@@ -691,7 +719,7 @@ private fun TopBarAudioRecordButton(
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Rounded.Mic,
-                    contentDescription = "Ses Kaydı",
+                    contentDescription = stringResource(R.string.editor_audio_recording),
                     tint = iconTint,
                     modifier = Modifier.size(20.dp)
                 )

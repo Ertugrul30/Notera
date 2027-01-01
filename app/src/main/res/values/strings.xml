@@ -51,4 +51,31 @@
     <string name="editor_saved">Kaydedildi</string>
     <string name="editor_saving">Kaydediliyor…</string>
     <string name="pdf_share_chooser">PDF olarak paylaş</string>
+
+    <!-- Editor top bar -->
+    <string name="editor_close_split_pane">Yan Ekranı Kapat</string>
+    <string name="editor_edit_title">Başlığı Düzenle</string>
+    <string name="editor_status_recording">Kayıt • %1$s</string>
+    <string name="editor_status_playing">Dinleniyor • %1$s</string>
+    <string name="editor_reading_mode">Okuma Modu</string>
+    <string name="editor_reading_mode_off">Okuma Modunu Kapat</string>
+    <string name="editor_share_pdf">PDF Olarak Paylaş</string>
+    <string name="editor_export_png_paper">PNG Görsel (Kağıtlı)</string>
+    <string name="editor_export_png_transparent">PNG Görsel (Şeffaf Arka Plan)</string>
+    <string name="editor_more_tools">Diğer Araçlar</string>
+    <string name="editor_layers">Katmanlar</string>
+    <string name="editor_stop_recording">Ses Kaydını Durdur</string>
+    <string name="editor_start_recording">Ses Kaydı Başlat</string>
+    <string name="editor_recordings_count">Ses Kayıtları (%1$d)</string>
+    <string name="editor_virtual_ruler">Sanal Cetvel</string>
+    <string name="editor_search_in_note">Not İçi Arama</string>
+    <string name="editor_outline">Anahat (İçindekiler)</string>
+    <string name="editor_scan_document">Belge Tara (Kamera)</string>
+    <string name="editor_ocr">Görsel / PDF Metin Oku (OCR)</string>
+    <string name="editor_tags">Etiketler (#Tags)</string>
+    <string name="editor_manage_split_screen">Bölünmüş Ekranı Yönet</string>
+    <string name="editor_split_screen">Bölünmüş Ekran</string>
+    <string name="editor_audio_record_long_press">Ses Kaydı (Uzun bas: Kayıtlar)</string>
+    <string name="editor_stop">Durdur</string>
+    <string name="editor_audio_recording">Ses Kaydı</string>
 </resources>

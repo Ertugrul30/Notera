@@ -1,0 +1,81 @@
+<resources>
+    <string name="app_name">Notera</string>
+    <string name="tool_pen">Pen</string>
+    <string name="tool_eraser">Eraser</string>
+    <string name="tool_stylus_only">Draw with Stylus Only</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_redo">Redo</string>
+    <string name="action_clear">Clear Page</string>
+    <string name="clear_dialog_title">Clear Page</string>
+    <string name="clear_dialog_message">All handwriting and text on the canvas will be cleared. This can be recovered with Undo. Do you want to continue?</string>
+    <string name="clear_dialog_confirm">Clear</string>
+    <string name="clear_dialog_cancel">Cancel</string>
+    <string name="page_settings_title">Page Settings</string>
+    <string name="page_settings_style">Paper Style</string>
+    <string name="page_settings_theme">Paper Color</string>
+    <string name="page_settings_spacing">Line / Grid Spacing</string>
+    <string name="page_settings_margin_line">Left Margin Line</string>
+
+    <!-- Handwriting Recognition and Custom Fonts -->
+    <string name="tool_auto_convert">Auto-Font (A→A)</string>
+    <string name="tool_convert_now">Convert to Text</string>
+    <string name="tool_font_picker">Choose Font</string>
+    <string name="font_import_custom">Load Custom .ttf Font…</string>
+    <string name="model_downloading">Downloading Turkish handwriting model…</string>
+    <string name="model_download_error">Could not download the Turkish model. Check your internet connection.</string>
+    <string name="model_retry">Retry</string>
+    <string name="edit_text_dialog_title">Edit Text</string>
+    <string name="edit_text_save">Save</string>
+    <string name="edit_text_delete">Delete</string>
+    <string name="edit_text_cancel">Cancel</string>
+
+    <!-- Notebooks, Notes, and Export -->
+    <string name="home_all_notebooks">All</string>
+    <string name="home_new_notebook">New Notebook</string>
+    <string name="home_new_note">New Note</string>
+    <string name="home_search_hint">Search note title or text…</string>
+    <string name="home_empty_title">No notes yet</string>
+    <string name="home_empty_subtitle">Tap the + button in the bottom right to create your first handwritten note.</string>
+    <string name="notebook_dialog_new_title">Create New Notebook</string>
+    <string name="notebook_dialog_edit_title">Edit Notebook</string>
+    <string name="notebook_name_label">Notebook Name</string>
+    <string name="notebook_cover_color">Cover Color</string>
+    <string name="notebook_delete_title">Delete Notebook</string>
+    <string name="notebook_delete_message">This notebook and all note pages inside it will be permanently deleted. Do you want to continue?</string>
+    <string name="note_delete_title">Delete Note</string>
+    <string name="note_delete_message">This note page will be permanently deleted. Do you want to continue?</string>
+    <string name="editor_back">Back</string>
+    <string name="editor_export_pdf">Export PDF</string>
+    <string name="editor_rename_note_title">Edit Note Title</string>
+    <string name="editor_untitled_note">Untitled Note</string>
+    <string name="editor_saved">Saved</string>
+    <string name="editor_saving">Saving…</string>
+    <string name="pdf_share_chooser">Share as PDF</string>
+
+    <!-- Editor top bar -->
+    <string name="editor_close_split_pane">Close Side Pane</string>
+    <string name="editor_edit_title">Edit Title</string>
+    <string name="editor_status_recording">Recording • %1$s</string>
+    <string name="editor_status_playing">Playing • %1$s</string>
+    <string name="editor_reading_mode">Reading Mode</string>
+    <string name="editor_reading_mode_off">Exit Reading Mode</string>
+    <string name="editor_share_pdf">Share as PDF</string>
+    <string name="editor_export_png_paper">PNG Image (With Paper)</string>
+    <string name="editor_export_png_transparent">PNG Image (Transparent Background)</string>
+    <string name="editor_more_tools">More Tools</string>
+    <string name="editor_layers">Layers</string>
+    <string name="editor_stop_recording">Stop Recording</string>
+    <string name="editor_start_recording">Start Recording</string>
+    <string name="editor_recordings_count">Recordings (%1$d)</string>
+    <string name="editor_virtual_ruler">Virtual Ruler</string>
+    <string name="editor_search_in_note">Search in Note</string>
+    <string name="editor_outline">Outline (Contents)</string>
+    <string name="editor_scan_document">Scan Document (Camera)</string>
+    <string name="editor_ocr">Read Text from Image / PDF (OCR)</string>
+    <string name="editor_tags">Tags (#Tags)</string>
+    <string name="editor_manage_split_screen">Manage Split Screen</string>
+    <string name="editor_split_screen">Split Screen</string>
+    <string name="editor_audio_record_long_press">Audio Recording (Long press: Recordings)</string>
+    <string name="editor_stop">Stop</string>
+    <string name="editor_audio_recording">Audio Recording</string>
+</resources>
