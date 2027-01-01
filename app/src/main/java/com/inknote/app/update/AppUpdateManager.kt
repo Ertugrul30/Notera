@@ -2,6 +2,9 @@ package com.inknote.app.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -15,6 +18,7 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 @Immutable
@@ -23,7 +27,8 @@ data class UpdateReleaseInfo(
     val title: String,
     val releaseNotes: String,
     val apkDownloadUrl: String,
-    val apkSizeBytes: Long
+    val apkSizeBytes: Long,
+    val apkSha256: String? = null
 )
 
 sealed interface AppUpdateState {
@@ -115,6 +120,7 @@ object AppUpdateManager {
 
                 var directApkUrl: String? = null
                 var apkSizeBytes = 0L
+                var apkSha256: String? = null
                 val assets = root.optJSONArray("assets")
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
@@ -125,6 +131,7 @@ object AppUpdateManager {
                             if (dl.startsWith("https://github.com/")) {
                                 directApkUrl = dl
                                 apkSizeBytes = asset.optLong("size", 0L)
+                                apkSha256 = normalizeSha256Digest(asset.optString("digest", ""))
                                 break
                             }
                         }
@@ -141,7 +148,8 @@ object AppUpdateManager {
                         title = releaseName,
                         releaseNotes = releaseBody,
                         apkDownloadUrl = safeTargetUrl,
-                        apkSizeBytes = apkSizeBytes
+                        apkSizeBytes = apkSizeBytes,
+                        apkSha256 = apkSha256
                     )
                 )
             }
@@ -176,6 +184,7 @@ object AppUpdateManager {
                 // Eski güncelleme dosyalarını temizle
                 dir.listFiles()?.forEach { runCatching { it.delete() } }
                 val outFile = File(dir, "Notera_${release.versionName}.apk")
+                val digest = MessageDigest.getInstance("SHA-256")
                 body.byteStream().use { input ->
                     FileOutputStream(outFile).use { output ->
                         val buf = ByteArray(16 * 1024)
@@ -185,6 +194,7 @@ object AppUpdateManager {
                             val read = input.read(buf)
                             if (read <= 0) break
                             output.write(buf, 0, read)
+                            digest.update(buf, 0, read)
                             copied += read
                             val now = System.currentTimeMillis()
                             if (totalBytes > 0L && (now - lastEmit >= 120L || copied >= totalBytes)) {
@@ -195,10 +205,72 @@ object AppUpdateManager {
                         output.flush()
                     }
                 }
+                val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
+                val expectedSha256 = release.apkSha256?.lowercase()
+                if (expectedSha256 != null && !actualSha256.equals(expectedSha256, ignoreCase = true)) {
+                    outFile.delete()
+                    error("İndirilen APK'nın SHA-256 doğrulaması başarısız.")
+                }
+                if (!verifyApkPackage(context, outFile)) {
+                    outFile.delete()
+                    error("İndirilen APK mevcut uygulamanın paket adı veya imzasıyla eşleşmiyor.")
+                }
                 onProgress(1f)
                 outFile
             }
         }
+    }
+
+    /**
+     * Normalizes the GitHub Release asset `digest` field (`sha256:<hex>`) to lowercase hex.
+     * Returns null when the value is missing or malformed.
+     */
+    internal fun normalizeSha256Digest(rawDigest: String?): String? {
+        val trimmed = rawDigest?.trim().orEmpty()
+        if (!trimmed.startsWith("sha256:", ignoreCase = true)) return null
+        val hex = trimmed.substringAfter(':').trim().lowercase()
+        return hex.takeIf { value ->
+            value.length == 64 && value.all { it in '0'..'9' || it in 'a'..'f' }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun verifyApkPackage(context: Context, apkFile: File): Boolean {
+        val pm = context.packageManager
+        val archiveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNATURES)
+        } ?: return false
+        if (archiveInfo.packageName != context.packageName) return false
+
+        val installedInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+        }
+        val archiveSigners = archiveInfo.signerDigests()
+        val installedSigners = installedInfo.signerDigests()
+        return archiveSigners.isNotEmpty() && archiveSigners.any { it in installedSigners }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun PackageInfo.signerDigests(): Set<String> {
+        val rawSignatures: List<Signature> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = signingInfo ?: return emptySet()
+            if (info.hasMultipleSigners()) {
+                info.apkContentsSigners.toList()
+            } else {
+                info.signingCertificateHistory?.toList().orEmpty()
+            }
+        } else {
+            signatures?.toList().orEmpty()
+        }
+        return rawSignatures.map { signature ->
+            MessageDigest.getInstance("SHA-256")
+                .digest(signature.toByteArray())
+                .joinToString("") { "%02x".format(it) }
+        }.toSet()
     }
 
     /**
