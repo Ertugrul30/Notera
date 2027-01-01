@@ -183,6 +183,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             runCatching {
                 repository.ensureDefaultNotebook()
                 val settings = settingsStore.settingsFlow.first()
+                migrateLegacyNotebookPin(settings.notebookLockPin)
                 repository.purgeExpiredTrash(settings.trashRetentionDays)
                 if (settings.autoCheckUpdates && settings.updateRepoSlug.isNotBlank()) {
                     val res = AppUpdateManager.checkForUpdate(appContext, settings.updateRepoSlug)
@@ -242,8 +243,38 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setNotebookLockPin(pin: String) {
         viewModelScope.launch {
-            settingsStore.setNotebookLockPin(com.inknote.app.security.PinSecurity.hashPin(pin))
+            val hashed = withContext(Dispatchers.Default) {
+                com.inknote.app.security.PinSecurity.hashPin(pin)
+            }
+            settingsStore.setNotebookLockPin(hashed)
         }
+    }
+
+    /**
+     * Verifies the entered notebook PIN off the main thread and upgrades legacy hashes
+     * (plaintext or the old 10,000-iteration format) to the current PBKDF2 format.
+     */
+    suspend fun verifyNotebookPin(enteredPin: String): Boolean {
+        val storedPin = settingsStore.settingsFlow.first().notebookLockPin ?: return false
+        val result = withContext(Dispatchers.Default) {
+            com.inknote.app.security.PinSecurity.verifyPinDetailed(enteredPin, storedPin)
+        }
+        if (result.matches && result.needsRehash) {
+            val hashed = withContext(Dispatchers.Default) {
+                com.inknote.app.security.PinSecurity.hashPin(enteredPin)
+            }
+            settingsStore.setNotebookLockPin(hashed)
+        }
+        return result.matches
+    }
+
+    private suspend fun migrateLegacyNotebookPin(storedPin: String?) {
+        val legacyPin = storedPin ?: return
+        if (!com.inknote.app.security.PinSecurity.isLegacyPlaintext(legacyPin)) return
+        val hashed = withContext(Dispatchers.Default) {
+            com.inknote.app.security.PinSecurity.hashPin(legacyPin)
+        }
+        settingsStore.setNotebookLockPin(hashed)
     }
 
     fun setNotebookLocked(notebookId: String, locked: Boolean) {
