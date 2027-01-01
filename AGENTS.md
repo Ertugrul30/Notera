@@ -12,7 +12,8 @@ Bu kurallar Notera (`/home/ertugrul/.gemini/antigravity/scratch/InkNote` — `Er
 - Üretilen release APK için **16 KB sayfa hizalama** (`zipalign -c -P 16 4`) ve **`CN=Notera` imzası** (`apksigner verify`) kontrol edilir; güncel APK `/home/ertugrul/İndirilenler/Notera.apk` konumuna kopyalanır.
 
 ## 3. Sürüm Yayınlama (GitHub Release) Akışı
+- Sürüm biçimi **`2.0`** ile başlayarak **iki haneli** (`X.Y`) olarak sürdürülür ve her sürümde `0.1` artar (`2.0 → 2.1 → 2.2 → ...`, `2.0.0` formatı kullanılmaz).
 - `versionCode` / `versionName` yükseltme ve GitHub Release yayını **yalnızca kullanıcı tablet testini tamamlayıp "Yayınla" onayı verdiğinde** yapılır.
 - Her yeni sürümde sıralama zorunludur:
   1. Önce güncel kaynak kodlar ve sürüm numarası değişikliği `main` dalına commit + push edilir.
-  2. Ardından bu commit üzerinden sürüm etiketi (ör. `V1.3.0`) oluşturulur ve GitHub Release (`gh release create`) ile imzalı `Notera.apk` eklenerek yayınlanır (böylece her sürümün `Source code (zip/tar.gz)` arşivi o sürümün tam açık kaynak kodunu içerir).
+  2. Ardından bu commit üzerinden sürüm etiketi (ör. `V2.0`) oluşturulur ve GitHub Release (`gh release create`) ile imzalı `Notera.apk` eklenerek yayınlanır (böylece her sürümün `Source code (zip/tar.gz)` arşivi o sürümün tam açık kaynak kodunu içerir).

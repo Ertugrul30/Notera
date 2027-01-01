@@ -1,8 +1,11 @@
 package com.inknote.app
 
+import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import java.util.Locale
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -27,6 +30,26 @@ import com.inknote.app.ui.theme.InkNoteTheme
  * - Kalem fiziksel yan tuş olaylarını ham OS seviyesinde [StylusButtonBus]'a iletir.
  */
 class MainActivity : ComponentActivity() {
+
+    override fun attachBaseContext(newBase: Context) {
+        val wrapped = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            val tag = SettingsDataStore.readPersistedLanguageTag(newBase)
+            if (tag.isNotBlank()) {
+                val locale = Locale.forLanguageTag(tag)
+                Locale.setDefault(locale)
+                val config = Configuration(newBase.resources.configuration)
+                config.setLocale(locale)
+                config.setLayoutDirection(locale)
+                newBase.createConfigurationContext(config)
+            } else {
+                newBase
+            }
+        } else {
+            newBase
+        }
+        super.attachBaseContext(wrapped)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 

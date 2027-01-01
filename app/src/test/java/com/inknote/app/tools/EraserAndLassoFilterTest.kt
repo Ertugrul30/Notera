@@ -2,9 +2,11 @@ package com.inknote.app.tools
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import com.inknote.app.model.CanvasAction
 import com.inknote.app.model.CanvasLayer
 import com.inknote.app.model.ConvertedTextBlock
 import com.inknote.app.model.DrawingStroke
+import com.inknote.app.model.IndexedStroke
 import com.inknote.app.model.LassoFilter
 import com.inknote.app.model.LassoMode
 import com.inknote.app.model.LassoSettings
@@ -17,6 +19,7 @@ import com.inknote.app.model.ShapeType
 import com.inknote.app.model.StrokePoint
 import com.inknote.app.viewmodel.DrawingUiState
 import com.inknote.app.viewmodel.delegate.LassoSelectionDelegate
+import com.inknote.app.viewmodel.delegate.UndoRedoManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -249,5 +252,75 @@ class EraserAndLassoFilterTest {
         assertEquals(56f, thicker.strokes.first().strokeWidth, 0.01f)
         val thinner = delegate.adjustStrokeWidth(selected, -100f)!!
         assertEquals(2f, thinner.strokes.first().strokeWidth, 0.01f)
+    }
+
+    @Test
+    fun lassoEraserHitsConvertedTextBlocksWhenNotHighlighterOnlyAndSupportsUndoRedo() {
+        val visibleLayer = CanvasLayer.defaultLayer()
+        val lockedLayer = CanvasLayer(id = "locked", name = "Kilitli", isVisible = true, isLocked = true, orderIndex = 1)
+        val hiddenLayer = CanvasLayer(id = "hidden", name = "Gizli", isVisible = false, isLocked = false, orderIndex = 2)
+        val layers = listOf(visibleLayer, lockedLayer, hiddenLayer)
+
+        val editableText = ConvertedTextBlock(
+            id = "txt_edit",
+            text = "Merhaba",
+            x = 120f,
+            y = 120f,
+            fontSize = 22f,
+            fontFamilyName = "SYSTEM_SANS",
+            color = Color.Black,
+            layerId = visibleLayer.id
+        )
+        val lockedText = editableText.copy(id = "txt_locked", layerId = "locked")
+        val hiddenText = editableText.copy(id = "txt_hidden", layerId = "hidden")
+        val outsideText = editableText.copy(id = "txt_outside", x = 700f, y = 700f)
+        val allTextBlocks = listOf(editableText, lockedText, hiddenText, outsideText)
+        val poly = rectPolygon(80f, 80f, 320f, 240f)
+
+        val textOnlyFilter = LassoFilter(
+            includeHandwriting = false,
+            includeHighlighter = false,
+            includeText = true,
+            includeImages = false,
+            includeTapes = false,
+            includeShapes = false,
+            includeStickers = false
+        )
+
+        // !highlighterOnly -> düzenlenebilir katmandaki fonta dönüştürülmüş metin yakalanır
+        val hitTextIds = LassoTool.selectItemsInPolygon(
+            polygon = poly,
+            strokes = emptyList(),
+            textBlocks = allTextBlocks,
+            images = emptyList(),
+            layers = layers,
+            filter = textOnlyFilter
+        )?.textBlockIds.orEmpty()
+        assertEquals(setOf("txt_edit"), hitTextIds)
+
+        // EraseUniversal kaydı tek adımda hem siler hem geri alır
+        val penStroke = stroke("pen1", PenType.BALLPOINT, 100f, 100f, 180f, 100f)
+        val undoRedo = UndoRedoManager()
+        val afterErase = DrawingUiState(
+            strokes = emptyList(),
+            textBlocks = listOf(lockedText, hiddenText, outsideText),
+            selectedTextBlockId = null,
+            layers = layers
+        )
+        undoRedo.record(
+            CanvasAction.EraseUniversal(
+                removedStrokes = listOf(IndexedStroke(0, penStroke)),
+                removedTextBlocks = listOf(editableText)
+            )
+        )
+
+        val undone = undoRedo.undo(afterErase)!!
+        assertEquals(1, undone.strokes.size)
+        assertTrue(undone.textBlocks.any { it.id == "txt_edit" })
+
+        val redone = undoRedo.redo(undone.copy(selectedTextBlockId = "txt_edit"))!!
+        assertTrue(redone.strokes.isEmpty())
+        assertFalse(redone.textBlocks.any { it.id == "txt_edit" })
+        assertNull(redone.selectedTextBlockId)
     }
 }

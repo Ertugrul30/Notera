@@ -2,7 +2,9 @@ package com.inknote.app.data.repository
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import kotlin.math.roundToInt
 import com.inknote.app.data.InkNoteDatabase
 import com.inknote.app.data.entity.NotePageEntity
 import com.inknote.app.data.entity.NotebookEntity
@@ -363,16 +365,46 @@ class NoteRepository(private val appContext: Context) {
         val thumbDir = File(appContext.filesDir, "thumbnails").apply { mkdirs() }
         val thumbFile = File(thumbDir, "$noteId.png")
 
-        val bitmap = Bitmap.createBitmap(THUMB_WIDTH, THUMB_HEIGHT, Bitmap.Config.ARGB_8888)
+        val page0Bg = backgroundImages.firstOrNull { it.pageIndex == 0 }
+        var bgWidth = 0
+        var bgHeight = 0
+        if (page0Bg != null) {
+            val bgFile = File(page0Bg.imagePath)
+            if (bgFile.exists()) {
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(bgFile.absolutePath, opts)
+                if (opts.outWidth > 0 && opts.outHeight > 0) {
+                    bgWidth = opts.outWidth
+                    bgHeight = opts.outHeight
+                }
+            }
+        }
+        val isBgLandscape = bgWidth > 0 && bgHeight > 0 && bgWidth > bgHeight * 1.15f
+        val isLandscapeThumb = isBgLandscape || pageFormat == PageFormat.WIDESCREEN_16_9
+        val targetWidth = if (isLandscapeThumb) LANDSCAPE_THUMB_WIDTH else THUMB_WIDTH
+        val targetHeight = when {
+            isBgLandscape -> (LANDSCAPE_THUMB_WIDTH.toFloat() * bgHeight / bgWidth)
+                .roundToInt()
+                .coerceIn(240, 400)
+            pageFormat == PageFormat.WIDESCREEN_16_9 -> LANDSCAPE_THUMB_HEIGHT_16_9
+            else -> THUMB_HEIGHT
+        }
+        val effectivePageFormat = if (isBgLandscape && pageFormat == PageFormat.A4_PORTRAIT) {
+            PageFormat.WIDESCREEN_16_9
+        } else {
+            pageFormat
+        }
+
+        val bitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(bitmap)
             NoteCanvasRenderer.renderSinglePage(
                 context = appContext,
                 canvas = canvas,
-                targetWidth = THUMB_WIDTH,
-                targetHeight = THUMB_HEIGHT,
+                targetWidth = targetWidth,
+                targetHeight = targetHeight,
                 pageIndex = 0,
-                pageFormat = pageFormat,
+                pageFormat = effectivePageFormat,
                 sourceCanvasWidth = sourceCanvasWidth,
                 sourceCanvasHeight = sourceCanvasHeight,
                 sourceDensity = sourceDensity,
@@ -402,6 +434,8 @@ class NoteRepository(private val appContext: Context) {
         private const val TAG = "NoteRepository"
         private const val THUMB_WIDTH = 360
         private const val THUMB_HEIGHT = 480
+        private const val LANDSCAPE_THUMB_WIDTH = 480
+        private const val LANDSCAPE_THUMB_HEIGHT_16_9 = 270
         private const val BLOB_PREFIX = "@file:"
         private const val INLINE_LIMIT_CHARS = 100_000
         private const val RECOVERY_CHUNK_CHARS = 500_000

@@ -1,6 +1,10 @@
 package com.inknote.app.ui.screen
 
+import android.app.Activity
+import android.app.LocaleManager
+import android.content.Context
 import android.os.Build
+import android.os.LocaleList
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -309,6 +313,10 @@ fun SettingsScreen(
                                     cardBg = cardBackground,
                                     onSetThemeMode = viewModel::setThemeMode,
                                     onSetUseDynamicColor = viewModel::setUseDynamicColor,
+                                    onSetAppLanguageTag = { tag ->
+                                        viewModel.setAppLanguageTag(tag)
+                                        applyAppLanguageChange(context, tag)
+                                    },
                                     onSetKeepScreenOn = viewModel::setKeepScreenOn,
                                     onSetFullScreenMode = viewModel::setFullScreenMode,
                                     onSetShowStartupAnimation = viewModel::setShowStartupAnimation,
@@ -410,6 +418,10 @@ fun SettingsScreen(
                         cardBg = cardBackground,
                         onSetThemeMode = viewModel::setThemeMode,
                         onSetUseDynamicColor = viewModel::setUseDynamicColor,
+                        onSetAppLanguageTag = { tag ->
+                            viewModel.setAppLanguageTag(tag)
+                            applyAppLanguageChange(context, tag)
+                        },
                         onSetKeepScreenOn = viewModel::setKeepScreenOn,
                         onSetFullScreenMode = viewModel::setFullScreenMode,
                         onSetShowStartupAnimation = viewModel::setShowStartupAnimation,
@@ -649,6 +661,20 @@ private fun SectionGroupHeader(category: SettingsCategory, isDark: Boolean) {
 // 1. GÖRÜNÜM VE TEMA DETAYI
 // ---------------------------------------------------------------------------
 
+private fun applyAppLanguageChange(context: Context, tag: String) {
+    val cleanTag = tag.trim()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val localeManager = context.getSystemService(LocaleManager::class.java)
+        localeManager?.applicationLocales = if (cleanTag.isBlank()) {
+            LocaleList.getEmptyLocaleList()
+        } else {
+            LocaleList.forLanguageTags(cleanTag)
+        }
+    } else {
+        (context as? Activity)?.recreate()
+    }
+}
+
 @Composable
 private fun AppearanceDetailContent(
     settings: AppSettings,
@@ -656,6 +682,7 @@ private fun AppearanceDetailContent(
     cardBg: Color,
     onSetThemeMode: (AppThemeMode) -> Unit,
     onSetUseDynamicColor: (Boolean) -> Unit,
+    onSetAppLanguageTag: (String) -> Unit,
     onSetKeepScreenOn: (Boolean) -> Unit,
     onSetFullScreenMode: (Boolean) -> Unit,
     onSetShowStartupAnimation: (Boolean) -> Unit,
@@ -738,6 +765,33 @@ private fun AppearanceDetailContent(
                     onCheckedChange = onSetUseDynamicColor
                 )
             }
+        }
+
+        // Kart 1b: Uygulama Dili (App Language)
+        SettingsM3Card(title = stringResource(R.string.settings_app_language_title), cardBg = cardBg) {
+            Text(
+                text = stringResource(R.string.settings_app_language_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val languageTags = listOf("", "tr", "en")
+            val languageLabels = listOf(
+                stringResource(R.string.settings_language_system),
+                stringResource(R.string.settings_language_turkish),
+                stringResource(R.string.settings_language_english)
+            )
+            val activeTag = settings.appLanguageTag.lowercase(Locale.ROOT)
+            val selectedLangIndex = languageTags.indexOf(activeTag).coerceAtLeast(0)
+            SettingsSegmentedToggle(
+                options = languageLabels,
+                selectedIndex = selectedLangIndex,
+                onSelect = { idx ->
+                    val chosen = languageTags[idx]
+                    if (chosen != activeTag) {
+                        onSetAppLanguageTag(chosen)
+                    }
+                }
+            )
         }
 
         // Kart 2: Varsayılan Yeni Sayfa (Kompakt)

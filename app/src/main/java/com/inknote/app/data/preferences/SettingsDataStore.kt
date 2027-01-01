@@ -269,6 +269,7 @@ data class AppSettings(
     // 1. Görünüm ve Tema
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val useDynamicColor: Boolean = false,
+    val appLanguageTag: String = "",
     val defaultPaperStyle: PaperStyle = PaperStyle.GRID,
     val defaultPageFormat: PageFormat = PageFormat.A4_PORTRAIT,
     // 2. Kalem ve Dokunma (Stylus)
@@ -336,12 +337,14 @@ data class AppSettings(
  */
 class SettingsDataStore(context: Context) {
 
-    private val dataStore = context.applicationContext.kalemtiSettingsDataStore
+    private val appContext = context.applicationContext
+    private val dataStore = appContext.kalemtiSettingsDataStore
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
+        val APP_LANGUAGE_TAG = stringPreferencesKey("app_language_tag")
         val DEFAULT_PAPER_STYLE = stringPreferencesKey("default_paper_style")
         val DEFAULT_PAGE_FORMAT = stringPreferencesKey("default_page_format")
         val ALLOW_FINGER_DRAWING = booleanPreferencesKey("allow_finger_drawing")
@@ -423,6 +426,7 @@ class SettingsDataStore(context: Context) {
                         ?.let { runCatching { AppThemeMode.valueOf(it) }.getOrNull() }
                         ?: AppThemeMode.SYSTEM,
                     useDynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
+                    appLanguageTag = prefs[Keys.APP_LANGUAGE_TAG] ?: "",
                     defaultPaperStyle = prefs[Keys.DEFAULT_PAPER_STYLE]
                         ?.let { runCatching { PaperStyle.valueOf(it) }.getOrNull() }
                         ?: PaperStyle.GRID,
@@ -520,6 +524,12 @@ class SettingsDataStore(context: Context) {
 
     suspend fun setUseDynamicColor(enabled: Boolean) {
         dataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
+    }
+
+    suspend fun setAppLanguageTag(tag: String) {
+        val cleanTag = tag.trim()
+        writePersistedLanguageTagSync(appContext, cleanTag)
+        dataStore.edit { it[Keys.APP_LANGUAGE_TAG] = cleanTag }
     }
 
     suspend fun setDefaultPaperStyle(style: PaperStyle) {
@@ -809,6 +819,24 @@ class SettingsDataStore(context: Context) {
                 ?: mutableMapOf()
             current[slot.name] = action.name
             prefs[Keys.STYLUS_SLOT_ACTIONS_JSON] = json.encodeToString(current)
+        }
+    }
+
+    companion object {
+        const val LOCALE_PREFS_NAME = "notera_locale_prefs"
+        const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
+
+        fun readPersistedLanguageTag(context: Context): String {
+            return context.getSharedPreferences(LOCALE_PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_APP_LANGUAGE_TAG, "")
+                .orEmpty()
+        }
+
+        fun writePersistedLanguageTagSync(context: Context, tag: String) {
+            context.getSharedPreferences(LOCALE_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_APP_LANGUAGE_TAG, tag.trim())
+                .commit()
         }
     }
 }

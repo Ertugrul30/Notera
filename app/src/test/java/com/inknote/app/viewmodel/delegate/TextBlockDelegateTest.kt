@@ -2,10 +2,17 @@ package com.inknote.app.viewmodel.delegate
 
 import androidx.compose.ui.graphics.Color
 import com.inknote.app.data.preferences.GridSnapStrength
+import com.inknote.app.model.CanvasAction
 import com.inknote.app.model.CanvasLayer
 import com.inknote.app.model.ConvertedTextBlock
+import com.inknote.app.model.DrawingStroke
+import com.inknote.app.model.IndexedStroke
 import com.inknote.app.model.PageFormat
 import com.inknote.app.model.PaperStyle
+import com.inknote.app.model.PenType
+import com.inknote.app.model.StrokePoint
+import com.inknote.app.recognition.HandwritingRecognitionManager
+import com.inknote.app.viewmodel.DrawingUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -147,5 +154,132 @@ class TextBlockDelegateTest {
         // WEAK ve STANDARD aynı puntoyu korur ama STANDARD çizgiye daha tam oturur
         assertEquals(weak.fontSizeSp, standard.fontSizeSp, 0.01f)
         assertTrue(abs(standard.y - weak.y) > 0.5f)
+    }
+
+    private fun testStroke(
+        id: String,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        ts: Long
+    ): DrawingStroke = DrawingStroke(
+        id = id,
+        points = listOf(
+            StrokePoint(left, top, ts, 0.5f),
+            StrokePoint(right, bottom, ts + 5L, 0.5f)
+        ),
+        color = Color.Black,
+        strokeWidth = 5f,
+        penType = PenType.BALLPOINT
+    )
+
+    @Test
+    fun inPlaceClusteringKeepsDifferentPositionWordsSeparateAndPreservesTurkishDots() {
+        // "iyi" at (x=300, y=400) with two Turkish 'i' dots above stems
+        val iyiStem1 = testStroke("iyi_i1_stem", 300f, 405f, 304f, 445f, 100L)
+        val iyiDot1 = testStroke("iyi_i1_dot", 300f, 392f, 304f, 396f, 120L)
+        val iyiY = testStroke("iyi_y", 316f, 405f, 338f, 455f, 140L)
+        val iyiStem2 = testStroke("iyi_i2_stem", 350f, 405f, 354f, 445f, 160L)
+        val iyiDot2 = testStroke("iyi_i2_dot", 350f, 392f, 354f, 396f, 180L)
+
+        // "Naber" written indented/elsewhere at (x=460, y=540)
+        val naberN = testStroke("naber_N", 460f, 540f, 488f, 588f, 300L)
+        val naberA = testStroke("naber_a", 496f, 550f, 518f, 588f, 320L)
+        val naberB = testStroke("naber_b", 526f, 540f, 548f, 588f, 340L)
+        val naberE = testStroke("naber_e", 556f, 552f, 576f, 588f, 360L)
+        val naberR = testStroke("naber_r", 584f, 550f, 602f, 588f, 380L)
+
+        val allStrokes = listOf(
+            iyiStem1, iyiDot1, iyiY, iyiStem2, iyiDot2,
+            naberN, naberA, naberB, naberE, naberR
+        )
+
+        val clusters = HandwritingRecognitionManager.clusterStrokesForInPlaceConversion(allStrokes)
+        assertEquals(2, clusters.size)
+
+        val firstClusterIds = clusters[0].map { it.id }.toSet()
+        val secondClusterIds = clusters[1].map { it.id }.toSet()
+
+        // Türkçe 'i' noktaları ebeveyn "iyi" kelimesine bağlı kalmalı
+        assertEquals(
+            setOf("iyi_i1_stem", "iyi_i1_dot", "iyi_y", "iyi_i2_stem", "iyi_i2_dot"),
+            firstClusterIds
+        )
+        assertEquals(
+            setOf("naber_N", "naber_a", "naber_b", "naber_e", "naber_r"),
+            secondClusterIds
+        )
+
+        // Her küme kendi gerçek minX koordinatını korumalı (300 vs 460)
+        val firstMinX = clusters[0].minOf { s -> s.points.minOf { it.x } }
+        val secondMinX = clusters[1].minOf { s -> s.points.minOf { it.x } }
+        assertEquals(300f, firstMinX, 0.5f)
+        assertEquals(460f, secondMinX, 0.5f)
+    }
+
+    @Test
+    fun inPlaceClusteringSplitsWideHorizontalGapAndKeepsDiacriticsAttached() {
+        // Aynı satırda solda "öz" (x=100..150, 'ö' noktalarıyla) ve sağda "not" (x=420..480)
+        val oBody = testStroke("o_body", 100f, 200f, 124f, 240f, 10L)
+        val oDot1 = testStroke("o_dot1", 104f, 188f, 108f, 192f, 20L)
+        val oDot2 = testStroke("o_dot2", 116f, 188f, 120f, 192f, 30L)
+        val zBody = testStroke("z_body", 132f, 202f, 154f, 240f, 40L)
+
+        val nBody = testStroke("n_body", 420f, 202f, 444f, 240f, 60L)
+        val tBody = testStroke("t_body", 452f, 198f, 474f, 240f, 70L)
+
+        val clusters = HandwritingRecognitionManager.clusterStrokesForInPlaceConversion(
+            listOf(oBody, oDot1, oDot2, zBody, nBody, tBody)
+        )
+        assertEquals(2, clusters.size)
+        assertEquals(setOf("o_body", "o_dot1", "o_dot2", "z_body"), clusters[0].map { it.id }.toSet())
+        assertEquals(setOf("n_body", "t_body"), clusters[1].map { it.id }.toSet())
+    }
+
+    @Test
+    fun convertToTextBatchUndoRedoIsAtomic() {
+        val s1 = testStroke("s1", 300f, 400f, 350f, 445f, 10L)
+        val s2 = testStroke("s2", 460f, 540f, 560f, 588f, 20L)
+        val b1 = ConvertedTextBlock(
+            id = "b1",
+            text = "iyi",
+            x = 292f,
+            y = 400f,
+            fontSize = 22f,
+            fontFamilyName = "SYSTEM_SANS",
+            color = Color.Black
+        )
+        val b2 = ConvertedTextBlock(
+            id = "b2",
+            text = "Naber",
+            x = 452f,
+            y = 540f,
+            fontSize = 22f,
+            fontFamilyName = "SYSTEM_SANS",
+            color = Color.Black
+        )
+
+        val undoRedo = UndoRedoManager()
+        undoRedo.record(
+            CanvasAction.ConvertToTextBatch(
+                removedStrokes = listOf(IndexedStroke(0, s1), IndexedStroke(1, s2)),
+                addedBlocks = listOf(b1, b2)
+            )
+        )
+
+        val convertedState = DrawingUiState(
+            strokes = emptyList(),
+            textBlocks = listOf(b1, b2),
+            selectedTextBlockId = "b2"
+        )
+        val undone = undoRedo.undo(convertedState)!!
+        assertEquals(listOf("s1", "s2"), undone.strokes.map { it.id })
+        assertTrue(undone.textBlocks.isEmpty())
+        assertEquals(null, undone.selectedTextBlockId)
+
+        val redone = undoRedo.redo(undone)!!
+        assertTrue(redone.strokes.isEmpty())
+        assertEquals(listOf("b1", "b2"), redone.textBlocks.map { it.id })
     }
 }

@@ -15,6 +15,9 @@
     <string name="page_settings_theme">Paper Color</string>
     <string name="page_settings_spacing">Line / Grid Spacing</string>
     <string name="page_settings_margin_line">Left Margin Line</string>
+    <string name="page_settings_scroll_direction">Page Turn Direction</string>
+    <string name="page_scroll_vertical_continuous">Vertical Continuous</string>
+    <string name="page_scroll_horizontal_book">Horizontal Book</string>
 
     <!-- Handwriting Recognition and Custom Fonts -->
     <string name="tool_auto_convert">Auto-Font (A→A)</string>
@@ -144,4 +147,9 @@
     <string name="settings_local_backup_restore">Restore Backup</string>
     <string name="settings_update_checking">Checking…</string>
     <string name="settings_update_check">Check for Updates</string>
+    <string name="settings_app_language_title">App Language</string>
+    <string name="settings_app_language_subtitle">Choose interface language independently from system</string>
+    <string name="settings_language_system">System Default</string>
+    <string name="settings_language_turkish">Türkçe</string>
+    <string name="settings_language_english">English</string>
 </resources>

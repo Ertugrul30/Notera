@@ -1,5 +1,6 @@
 package com.inknote.app.ui.screen
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -126,6 +127,7 @@ import com.inknote.app.data.entity.NotePageEntity
 import com.inknote.app.data.entity.NotebookEntity
 import com.inknote.app.data.preferences.NotebookCoverPattern
 import com.inknote.app.data.preferences.NotebookCoverStyle
+import com.inknote.app.model.PageFormat
 import com.inknote.app.model.PaperStyle
 import com.inknote.app.model.PaperTheme
 import com.inknote.app.ui.components.ColorPickerDialog
@@ -1333,6 +1335,53 @@ private fun RealisticNotebookCard(
     }
 }
 
+/**
+ * Daha önce dikey (360x480) kaydedilmiş yatay PDF / 16:9 küçük önizlemelerin altındaki
+ * boş beyaz dolguyu alttan yukarıya tarayarak tespit eder ve yalnızca yatay slayt
+ * içeriğini temiz bir yatay [Bitmap] olarak kırpar.
+ */
+private fun extractLandscapeSlideIfPadded(bitmap: Bitmap): Bitmap {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= 0 || h <= 0 || w > h) return bitmap
+
+    val sampleStepX = (w / 24).coerceAtLeast(1)
+    val rowPixels = IntArray(w)
+    var lastContentRow = h - 1
+    while (lastContentRow >= 0) {
+        bitmap.getPixels(rowPixels, 0, w, 0, lastContentRow, w, 1)
+        var isUniformNearWhite = true
+        var x = 0
+        while (x < w) {
+            val px = rowPixels[x]
+            val a = (px ushr 24) and 0xFF
+            val r = (px ushr 16) and 0xFF
+            val g = (px ushr 8) and 0xFF
+            val b = px and 0xFF
+            val isNearWhite = a < 16 || (r >= 242 && g >= 242 && b >= 240)
+            if (!isNearWhite) {
+                isUniformNearWhite = false
+                break
+            }
+            x += sampleStepX
+        }
+        if (!isUniformNearWhite) break
+        lastContentRow--
+    }
+
+    val contentHeight = (lastContentRow + 1).coerceAtLeast(1)
+    val emptyBottomFraction = (h - contentHeight).toFloat() / h.toFloat()
+    if (emptyBottomFraction >= 0.32f && w > contentHeight * 1.12f) {
+        val cropHeight = contentHeight.coerceIn(1, h)
+        val cropped = Bitmap.createBitmap(bitmap, 0, 0, w, cropHeight)
+        if (cropped !== bitmap) {
+            bitmap.recycle()
+        }
+        return cropped
+    }
+    return bitmap
+}
+
 @Composable
 private fun NoteGridCard(
     note: NotePageEntity,
@@ -1340,6 +1389,12 @@ private fun NoteGridCard(
     onClick: () -> Unit,
     onMoveToTrash: () -> Unit
 ) {
+    val hasAudio = !note.audioFilePath.isNullOrBlank() ||
+        (note.audioRecordingsJson.isNotBlank() && note.audioRecordingsJson != "[]")
+    val hasImages = note.imagesJson.isNotBlank() && note.imagesJson != "[]"
+    val hasPdfBg = note.backgroundImagesJson.isNotBlank() && note.backgroundImagesJson != "[]"
+    val shouldCheckLandscapeCrop = hasPdfBg || note.pageFormat == PageFormat.WIDESCREEN_16_9.name
+
     val thumbBitmap = remember(note.thumbnailPath, note.updatedAt) {
         note.thumbnailPath?.let { path ->
             val f = File(path)
@@ -1351,18 +1406,20 @@ private fun NoteGridCard(
                     while ((opts.outWidth / sample) > 512 || (opts.outHeight / sample) > 512) {
                         sample *= 2
                     }
-                    BitmapFactory.decodeFile(
+                    val decoded = BitmapFactory.decodeFile(
                         f.absolutePath,
                         BitmapFactory.Options().apply { inSampleSize = sample }
-                    )?.asImageBitmap()
+                    ) ?: return@runCatching null
+                    val finalBitmap = if (shouldCheckLandscapeCrop) {
+                        extractLandscapeSlideIfPadded(decoded)
+                    } else {
+                        decoded
+                    }
+                    finalBitmap.asImageBitmap()
                 }.getOrNull()
             } else null
         }
     }
-    val hasAudio = !note.audioFilePath.isNullOrBlank() ||
-        (note.audioRecordingsJson.isNotBlank() && note.audioRecordingsJson != "[]")
-    val hasImages = note.imagesJson.isNotBlank() && note.imagesJson != "[]"
-    val hasPdfBg = note.backgroundImagesJson.isNotBlank() && note.backgroundImagesJson != "[]"
 
     Surface(
         shape = RoundedCornerShape(16.dp),

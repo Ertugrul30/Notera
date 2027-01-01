@@ -21,9 +21,10 @@ captures/
 *.ap_
 *.dex
 
-# IDE files
+# IDE & Agent scratch files
 .idea/
 *.iml
 .vscode/
+.agents/
 .DS_Store
 Thumbs.db

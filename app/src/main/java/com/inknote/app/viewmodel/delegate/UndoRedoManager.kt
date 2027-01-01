@@ -92,6 +92,16 @@ class UndoRedoManager {
                 canUndo = canUndo,
                 canRedo = canRedo
             )
+            is CanvasAction.ConvertToTextBatch -> {
+                val addedIds = action.addedBlocks.mapTo(HashSet()) { it.id }
+                state.copy(
+                    strokes = restoreIndexedStrokes(state.strokes, action.removedStrokes),
+                    textBlocks = state.textBlocks.filterNot { it.id in addedIds },
+                    selectedTextBlockId = if (state.selectedTextBlockId in addedIds) null else state.selectedTextBlockId,
+                    canUndo = canUndo,
+                    canRedo = canRedo
+                )
+            }
             is CanvasAction.EditTextBlock -> state.copy(
                 textBlocks = state.textBlocks.map {
                     if (it.id == action.blockId) it.copy(text = action.previousText) else it
@@ -183,6 +193,7 @@ class UndoRedoManager {
                     shapes = state.shapes.filterNot { it.id in shapeIds },
                     stickers = state.stickers.filterNot { it.id in stickerIds },
                     images = state.images.filterNot { it.id in imageIds },
+                    selectedTextBlockId = if (state.selectedTextBlockId in textIds) null else state.selectedTextBlockId,
                     canUndo = canUndo,
                     canRedo = canRedo
                 )
@@ -192,6 +203,15 @@ class UndoRedoManager {
                 state.copy(
                     strokes = state.strokes.filterNot { it.id in ids },
                     textBlocks = state.textBlocks + action.addedBlock,
+                    canUndo = canUndo,
+                    canRedo = canRedo
+                )
+            }
+            is CanvasAction.ConvertToTextBatch -> {
+                val ids = action.removedStrokes.mapTo(HashSet()) { it.stroke.id }
+                state.copy(
+                    strokes = state.strokes.filterNot { it.id in ids },
+                    textBlocks = state.textBlocks + action.addedBlocks,
                     canUndo = canUndo,
                     canRedo = canRedo
                 )

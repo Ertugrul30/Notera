@@ -151,154 +151,15 @@ class HandwritingRecognitionManager {
      * 2. Türkçe nokta/şapka/çengel (`i, İ, ö, ü, ğ, ş, ç`) ve noktalama gibi küçük vuruşlar
      *    yatay ve dikey yakınlığa göre ait oldukları satıra bağlanır.
      */
-    private fun groupStrokesIntoLines(strokes: List<DrawingStroke>): List<List<DrawingStroke>> {
-        if (strokes.size <= 1) return listOf(strokes)
+    private fun groupStrokesIntoLines(strokes: List<DrawingStroke>): List<List<DrawingStroke>> =
+        Companion.groupStrokesIntoLines(strokes)
 
-        data class StrokeMetrics(
-            val stroke: DrawingStroke,
-            val left: Float,
-            val top: Float,
-            val right: Float,
-            val bottom: Float
-        ) {
-            val width: Float get() = (right - left).coerceAtLeast(1f)
-            val height: Float get() = (bottom - top).coerceAtLeast(1f)
-            val centerY: Float get() = (top + bottom) * 0.5f
-            val firstTimestamp: Long get() = stroke.points.firstOrNull()?.timestamp ?: 0L
-        }
-
-        val metrics = strokes.map { stroke ->
-            var minX = Float.POSITIVE_INFINITY
-            var minY = Float.POSITIVE_INFINITY
-            var maxX = Float.NEGATIVE_INFINITY
-            var maxY = Float.NEGATIVE_INFINITY
-            for (p in stroke.points) {
-                if (p.x < minX) minX = p.x
-                if (p.y < minY) minY = p.y
-                if (p.x > maxX) maxX = p.x
-                if (p.y > maxY) maxY = p.y
-            }
-            StrokeMetrics(stroke, minX, minY, maxX, maxY)
-        }
-
-        val heights = metrics.map { it.height }.sorted()
-        val medianHeight = heights[heights.size / 2].coerceAtLeast(16f)
-        val smallStrokeThreshold = (medianHeight * 0.42f).coerceAtLeast(12f)
-
-        val bodyStrokes = ArrayList<StrokeMetrics>(metrics.size)
-        val smallStrokes = ArrayList<StrokeMetrics>()
-        for (m in metrics) {
-            if (m.height < smallStrokeThreshold && m.width < medianHeight * 0.85f) {
-                smallStrokes.add(m)
-            } else {
-                bodyStrokes.add(m)
-            }
-        }
-
-        // Tüm vuruşlar küçükse (ör. sadece noktalama/kısa çizgiler) hepsini gövde olarak ele al
-        if (bodyStrokes.isEmpty()) {
-            bodyStrokes.addAll(smallStrokes)
-            smallStrokes.clear()
-        }
-
-        class LineCluster(first: StrokeMetrics) {
-            val items = mutableListOf(first)
-            var minX = first.left
-            var maxX = first.right
-            var minY = first.top
-            var maxY = first.bottom
-            private var centerYSum = first.centerY
-            private var heightSum = first.height
-
-            val avgCenterY: Float get() = centerYSum / items.size
-            val avgHeight: Float get() = (heightSum / items.size).coerceAtLeast(14f)
-
-            fun add(m: StrokeMetrics, updateVerticalStats: Boolean) {
-                items.add(m)
-                if (m.left < minX) minX = m.left
-                if (m.right > maxX) maxX = m.right
-                if (updateVerticalStats) {
-                    if (m.top < minY) minY = m.top
-                    if (m.bottom > maxY) maxY = m.bottom
-                    centerYSum += m.centerY
-                    heightSum += m.height
-                }
-            }
-        }
-
-        val clusters = mutableListOf<LineCluster>()
-        val sortedBody = bodyStrokes.sortedBy { it.centerY }
-        for (m in sortedBody) {
-            var bestCluster: LineCluster? = null
-            var bestDistance = Float.POSITIVE_INFINITY
-
-            for (cluster in clusters) {
-                val overlapTop = max(m.top, cluster.minY)
-                val overlapBottom = min(m.bottom, cluster.maxY)
-                val overlap = (overlapBottom - overlapTop).coerceAtLeast(0f)
-                val minH = min(m.height, (cluster.maxY - cluster.minY).coerceAtLeast(1f))
-                val overlapRatio = overlap / minH
-                val centerDist = abs(m.centerY - cluster.avgCenterY)
-                val maxAllowedCenterDist = max(cluster.avgHeight, medianHeight) * 0.68f
-
-                if (overlapRatio >= 0.28f || centerDist <= maxAllowedCenterDist) {
-                    if (centerDist < bestDistance) {
-                        bestDistance = centerDist
-                        bestCluster = cluster
-                    }
-                }
-            }
-
-            if (bestCluster != null) {
-                bestCluster.add(m, updateVerticalStats = true)
-            } else {
-                clusters.add(LineCluster(m))
-            }
-        }
-
-        // Aşama 2: Türkçe nokta/çengel/şapka gibi küçük vuruşları en yakın satıra bağla
-        for (small in smallStrokes) {
-            var bestCluster: LineCluster? = null
-            var bestScore = Float.POSITIVE_INFINITY
-
-            for (cluster in clusters) {
-                val lineH = max(cluster.avgHeight, medianHeight)
-                val horizGap = when {
-                    small.right < cluster.minX -> cluster.minX - small.right
-                    small.left > cluster.maxX -> small.left - cluster.maxX
-                    else -> 0f
-                }
-                val vertAbove = (cluster.minY - small.bottom).coerceAtLeast(0f)
-                val vertBelow = (small.top - cluster.maxY).coerceAtLeast(0f)
-                val vertGap = max(vertAbove, vertBelow)
-
-                val withinHoriz = horizGap <= lineH * 1.6f
-                val withinVert = vertAbove <= lineH * 1.05f && vertBelow <= lineH * 0.85f
-
-                if (withinHoriz && withinVert) {
-                    val score = vertGap * 1.5f + horizGap * 0.5f + abs(small.centerY - cluster.avgCenterY) * 0.25f
-                    if (score < bestScore) {
-                        bestScore = score
-                        bestCluster = cluster
-                    }
-                }
-            }
-
-            if (bestCluster != null) {
-                bestCluster.add(small, updateVerticalStats = false)
-            } else {
-                clusters.add(LineCluster(small))
-            }
-        }
-
-        return clusters
-            .sortedBy { it.avgCenterY }
-            .map { cluster ->
-                cluster.items
-                    .sortedWith(compareBy<StrokeMetrics> { it.firstTimestamp }.thenBy { it.left })
-                    .map { it.stroke }
-            }
-    }
+    /**
+     * El yazısının sayfa üzerinde tam yazıldığı yerde (X/Y kaymadan) fonta dönüşmesi için
+     * vuruşları mekansal kümelere ayırır.
+     */
+    fun clusterStrokesForInPlaceConversion(strokes: List<DrawingStroke>): List<List<DrawingStroke>> =
+        Companion.clusterStrokesForInPlaceConversion(strokes)
 
     /**
      * [DrawingStroke] listesini ML Kit'in [Ink] ve [WritingArea] yapısına dönüştürür.
@@ -415,5 +276,376 @@ class HandwritingRecognitionManager {
         private val SPACE_BEFORE_PUNCT_REGEX = Regex("\\s+([,.;:!?\\)\\]])")
         private val SPACE_AFTER_OPEN_BRACKET_REGEX = Regex("([\\(\\[])\\s+")
         private val MISSING_SPACE_AFTER_PUNCT_REGEX = Regex("([,;!?])(\\p{L})")
+
+        private data class StrokeMetrics(
+            val stroke: DrawingStroke,
+            val left: Float,
+            val top: Float,
+            val right: Float,
+            val bottom: Float
+        ) {
+            val width: Float get() = (right - left).coerceAtLeast(1f)
+            val height: Float get() = (bottom - top).coerceAtLeast(1f)
+            val centerX: Float get() = (left + right) * 0.5f
+            val centerY: Float get() = (top + bottom) * 0.5f
+            val firstTimestamp: Long get() = stroke.points.firstOrNull()?.timestamp ?: 0L
+        }
+
+        private class LineCluster(first: StrokeMetrics, firstIsBody: Boolean) {
+            val bodyItems = mutableListOf<StrokeMetrics>()
+            val smallItems = mutableListOf<StrokeMetrics>()
+            val allItems = mutableListOf(first)
+            var minX = first.left
+            var maxX = first.right
+            var minY = first.top
+            var maxY = first.bottom
+            private var centerYSum = first.centerY
+            private var heightSum = first.height
+            private var verticalCount = 1
+
+            init {
+                if (firstIsBody) bodyItems.add(first) else smallItems.add(first)
+            }
+
+            val avgCenterY: Float get() = centerYSum / verticalCount
+            val avgHeight: Float get() = (heightSum / verticalCount).coerceAtLeast(14f)
+
+            fun add(m: StrokeMetrics, isBody: Boolean) {
+                allItems.add(m)
+                if (isBody) bodyItems.add(m) else smallItems.add(m)
+                if (m.left < minX) minX = m.left
+                if (m.right > maxX) maxX = m.right
+                if (isBody) {
+                    if (m.top < minY) minY = m.top
+                    if (m.bottom > maxY) maxY = m.bottom
+                    centerYSum += m.centerY
+                    heightSum += m.height
+                    verticalCount++
+                }
+            }
+        }
+
+        private class PhraseCluster(
+            val lineIndex: Int,
+            first: StrokeMetrics,
+            firstIsBody: Boolean
+        ) {
+            val items = mutableListOf(first)
+            var minX = first.left
+            var maxX = first.right
+            var minY = first.top
+            var maxY = first.bottom
+            private var heightSum = first.height
+            private var bodyCount = 1
+
+            val centerX: Float get() = (minX + maxX) * 0.5f
+            val avgHeight: Float get() = (heightSum / bodyCount).coerceAtLeast(14f)
+
+            fun add(m: StrokeMetrics, updateVerticalStats: Boolean) {
+                items.add(m)
+                if (m.left < minX) minX = m.left
+                if (m.right > maxX) maxX = m.right
+                if (updateVerticalStats) {
+                    if (m.top < minY) minY = m.top
+                    if (m.bottom > maxY) maxY = m.bottom
+                    heightSum += m.height
+                    bodyCount++
+                }
+            }
+        }
+
+        private class SpatialCluster(first: PhraseCluster) {
+            val phrases = mutableListOf(first)
+            val firstLineIndex = first.lineIndex
+            var lastLineIndex = first.lineIndex
+            val firstLineMinX = first.minX
+            var lastLineMinX = first.minX
+            var lastLineMaxY = first.maxY
+            var minX = first.minX
+            var minY = first.minY
+            private var heightSum = first.avgHeight
+
+            val avgLineHeight: Float get() = (heightSum / phrases.size).coerceAtLeast(14f)
+
+            fun add(phrase: PhraseCluster) {
+                phrases.add(phrase)
+                lastLineIndex = phrase.lineIndex
+                lastLineMinX = phrase.minX
+                lastLineMaxY = phrase.maxY
+                if (phrase.minX < minX) minX = phrase.minX
+                if (phrase.minY < minY) minY = phrase.minY
+                heightSum += phrase.avgHeight
+            }
+        }
+
+        private fun buildLineClusters(strokes: List<DrawingStroke>): Pair<List<LineCluster>, Float> {
+            val metrics = strokes.map { stroke ->
+                var minX = Float.POSITIVE_INFINITY
+                var minY = Float.POSITIVE_INFINITY
+                var maxX = Float.NEGATIVE_INFINITY
+                var maxY = Float.NEGATIVE_INFINITY
+                for (p in stroke.points) {
+                    if (p.x < minX) minX = p.x
+                    if (p.y < minY) minY = p.y
+                    if (p.x > maxX) maxX = p.x
+                    if (p.y > maxY) maxY = p.y
+                }
+                StrokeMetrics(stroke, minX, minY, maxX, maxY)
+            }
+
+            val heights = metrics.map { it.height }.sorted()
+            val rawMedianHeight = heights[heights.size / 2].coerceAtLeast(16f)
+            val smallStrokeThreshold = (rawMedianHeight * 0.42f).coerceAtLeast(12f)
+
+            val bodyStrokes = ArrayList<StrokeMetrics>(metrics.size)
+            val smallStrokes = ArrayList<StrokeMetrics>()
+            for (m in metrics) {
+                if (m.height < smallStrokeThreshold && m.width < rawMedianHeight * 0.85f) {
+                    smallStrokes.add(m)
+                } else {
+                    bodyStrokes.add(m)
+                }
+            }
+
+            // Tüm vuruşlar küçükse (ör. sadece noktalama/kısa çizgiler) hepsini gövde olarak ele al
+            if (bodyStrokes.isEmpty()) {
+                bodyStrokes.addAll(smallStrokes)
+                smallStrokes.clear()
+            }
+
+            val bodyHeights = bodyStrokes.map { it.height }.sorted()
+            val medianHeight = bodyHeights[bodyHeights.size / 2].coerceAtLeast(16f)
+
+            val clusters = mutableListOf<LineCluster>()
+            val sortedBody = bodyStrokes.sortedBy { it.centerY }
+            for (m in sortedBody) {
+                var bestCluster: LineCluster? = null
+                var bestDistance = Float.POSITIVE_INFINITY
+
+                for (cluster in clusters) {
+                    val overlapTop = max(m.top, cluster.minY)
+                    val overlapBottom = min(m.bottom, cluster.maxY)
+                    val overlap = (overlapBottom - overlapTop).coerceAtLeast(0f)
+                    val minH = min(m.height, (cluster.maxY - cluster.minY).coerceAtLeast(1f))
+                    val overlapRatio = overlap / minH
+                    val centerDist = abs(m.centerY - cluster.avgCenterY)
+                    val maxAllowedCenterDist = max(cluster.avgHeight, medianHeight) * 0.68f
+
+                    if (overlapRatio >= 0.28f || centerDist <= maxAllowedCenterDist) {
+                        if (centerDist < bestDistance) {
+                            bestDistance = centerDist
+                            bestCluster = cluster
+                        }
+                    }
+                }
+
+                if (bestCluster != null) {
+                    bestCluster.add(m, isBody = true)
+                } else {
+                    clusters.add(LineCluster(m, firstIsBody = true))
+                }
+            }
+
+            // Aşama 2: Türkçe nokta/çengel/şapka gibi küçük vuruşları en yakın satıra bağla
+            for (small in smallStrokes) {
+                var bestCluster: LineCluster? = null
+                var bestScore = Float.POSITIVE_INFINITY
+
+                for (cluster in clusters) {
+                    val lineH = max(cluster.avgHeight, medianHeight)
+                    val horizGap = when {
+                        small.right < cluster.minX -> cluster.minX - small.right
+                        small.left > cluster.maxX -> small.left - cluster.maxX
+                        else -> 0f
+                    }
+                    val vertAbove = (cluster.minY - small.bottom).coerceAtLeast(0f)
+                    val vertBelow = (small.top - cluster.maxY).coerceAtLeast(0f)
+                    val vertGap = max(vertAbove, vertBelow)
+
+                    val withinHoriz = horizGap <= lineH * 1.6f
+                    val withinVert = vertAbove <= lineH * 1.05f && vertBelow <= lineH * 0.85f
+
+                    if (withinHoriz && withinVert) {
+                        val score = vertGap * 1.5f + horizGap * 0.5f + abs(small.centerY - cluster.avgCenterY) * 0.25f
+                        if (score < bestScore) {
+                            bestScore = score
+                            bestCluster = cluster
+                        }
+                    }
+                }
+
+                if (bestCluster != null) {
+                    bestCluster.add(small, isBody = false)
+                } else {
+                    clusters.add(LineCluster(small, firstIsBody = false))
+                }
+            }
+
+            return clusters.sortedBy { it.avgCenterY } to medianHeight
+        }
+
+        internal fun groupStrokesIntoLines(strokes: List<DrawingStroke>): List<List<DrawingStroke>> {
+            if (strokes.size <= 1) return listOf(strokes)
+            val (sortedLines, _) = buildLineClusters(strokes)
+            return sortedLines.map { cluster ->
+                cluster.allItems
+                    .sortedWith(compareBy<StrokeMetrics> { it.firstTimestamp }.thenBy { it.left })
+                    .map { it.stroke }
+            }
+        }
+
+        /**
+         * El yazısını sayfa üzerinde tam yazıldığı yerde (X/Y kaymadan) fonta dönüştürmek için
+         * vuruşları mekansal kümelere ayırır:
+         * 1. Önce 2 aşamalı satır + Türkçe nokta/diakritik (`i, İ, ö, ü, ğ, ş, ç`) gruplaması yapılır.
+         * 2. Aynı satır içinde belirgin yatay boşluk (`max(120f, medianHeight * 3.0f)`) varsa ayrı
+         *    kelime/bölge kümelerine bölünür; nokta/diakritikler ebeveyn kelimelerine bağlı kalır.
+         * 3. Ardışık iki satır YALNIZCA dikey olarak yakın (`verticalGap <= medianHeight * 1.4f`)
+         *    VE sola hizalı (`abs(line2.minX - line1.minX) <= max(48f, medianHeight * 1.2f)`) ise
+         *    tek çok-satırlı blokta birleştirilir; aksi halde her biri kendi X/Y konumunda ayrı
+         *    bir [com.inknote.app.model.ConvertedTextBlock] olarak dönüştürülür.
+         */
+        fun clusterStrokesForInPlaceConversion(strokes: List<DrawingStroke>): List<List<DrawingStroke>> {
+            val writingStrokes = strokes.filter {
+                it.penType != PenType.HIGHLIGHTER &&
+                    it.penType != PenType.LASER &&
+                    it.points.isNotEmpty()
+            }
+            if (writingStrokes.isEmpty()) return emptyList()
+            if (writingStrokes.size == 1) return listOf(writingStrokes)
+
+            // Farklı katmanlardaki vuruşları tek metin bloğunda birleştirme
+            val strokesByLayer = LinkedHashMap<String, MutableList<DrawingStroke>>()
+            for (s in writingStrokes) {
+                strokesByLayer.getOrPut(s.layerId) { mutableListOf() }.add(s)
+            }
+
+            val allSpatialClusters = mutableListOf<SpatialCluster>()
+
+            for (layerStrokes in strokesByLayer.values) {
+                if (layerStrokes.size == 1) {
+                    val s = layerStrokes.first()
+                    var minX = Float.POSITIVE_INFINITY
+                    var minY = Float.POSITIVE_INFINITY
+                    var maxX = Float.NEGATIVE_INFINITY
+                    var maxY = Float.NEGATIVE_INFINITY
+                    for (p in s.points) {
+                        if (p.x < minX) minX = p.x
+                        if (p.y < minY) minY = p.y
+                        if (p.x > maxX) maxX = p.x
+                        if (p.y > maxY) maxY = p.y
+                    }
+                    val metric = StrokeMetrics(s, minX, minY, maxX, maxY)
+                    allSpatialClusters.add(SpatialCluster(PhraseCluster(0, metric, firstIsBody = true)))
+                    continue
+                }
+
+                val (sortedLines, medianHeight) = buildLineClusters(layerStrokes)
+                val horizontalSplitGap = max(120f, medianHeight * 3.0f)
+                val verticalMergeMaxGap = medianHeight * 1.4f
+                val leftAlignTolerance = max(48f, medianHeight * 1.2f)
+
+                val layerSpatialClusters = mutableListOf<SpatialCluster>()
+
+                for ((lineIndex, line) in sortedLines.withIndex()) {
+                    val phrasesInLine = mutableListOf<PhraseCluster>()
+                    val bodySorted = line.bodyItems.sortedBy { it.left }
+
+                    if (bodySorted.isNotEmpty()) {
+                        var currentPhrase = PhraseCluster(lineIndex, bodySorted.first(), firstIsBody = true)
+                        phrasesInLine.add(currentPhrase)
+                        for (i in 1 until bodySorted.size) {
+                            val m = bodySorted[i]
+                            if (m.left - currentPhrase.maxX > horizontalSplitGap) {
+                                currentPhrase = PhraseCluster(lineIndex, m, firstIsBody = true)
+                                phrasesInLine.add(currentPhrase)
+                            } else {
+                                currentPhrase.add(m, updateVerticalStats = true)
+                            }
+                        }
+
+                        // Türkçe nokta/şapka/çengel vuruşlarını aynı satırdaki en yakın yatay kelimeye bağla
+                        for (small in line.smallItems) {
+                            var bestPhrase = phrasesInLine.first()
+                            var bestHorizGap = Float.POSITIVE_INFINITY
+                            var bestCenterDist = Float.POSITIVE_INFINITY
+                            for (phrase in phrasesInLine) {
+                                val horizGap = when {
+                                    small.right < phrase.minX -> phrase.minX - small.right
+                                    small.left > phrase.maxX -> small.left - phrase.maxX
+                                    else -> 0f
+                                }
+                                val centerDist = abs(small.centerX - phrase.centerX)
+                                if (horizGap < bestHorizGap ||
+                                    (horizGap == bestHorizGap && centerDist < bestCenterDist)
+                                ) {
+                                    bestHorizGap = horizGap
+                                    bestCenterDist = centerDist
+                                    bestPhrase = phrase
+                                }
+                            }
+                            bestPhrase.add(small, updateVerticalStats = false)
+                        }
+                    } else if (line.smallItems.isNotEmpty()) {
+                        val smallSorted = line.smallItems.sortedBy { it.left }
+                        var currentPhrase = PhraseCluster(lineIndex, smallSorted.first(), firstIsBody = false)
+                        phrasesInLine.add(currentPhrase)
+                        for (i in 1 until smallSorted.size) {
+                            val m = smallSorted[i]
+                            if (m.left - currentPhrase.maxX > horizontalSplitGap) {
+                                currentPhrase = PhraseCluster(lineIndex, m, firstIsBody = false)
+                                phrasesInLine.add(currentPhrase)
+                            } else {
+                                currentPhrase.add(m, updateVerticalStats = true)
+                            }
+                        }
+                    }
+
+                    // Ardışık satırları yalnızca dikey yakın + sola hizalıysa tek blokta birleştir
+                    for (phrase in phrasesInLine) {
+                        var bestTarget: SpatialCluster? = null
+                        var bestAlignDiff = Float.POSITIVE_INFINITY
+
+                        for (candidate in layerSpatialClusters) {
+                            if (candidate.lastLineIndex != lineIndex - 1) continue
+                            val verticalGap = phrase.minY - candidate.lastLineMaxY
+                            val alignDiffLast = abs(phrase.minX - candidate.lastLineMinX)
+                            val alignDiffFirst = abs(phrase.minX - candidate.firstLineMinX)
+                            if (verticalGap <= verticalMergeMaxGap &&
+                                alignDiffLast <= leftAlignTolerance &&
+                                alignDiffFirst <= leftAlignTolerance
+                            ) {
+                                if (alignDiffLast < bestAlignDiff) {
+                                    bestAlignDiff = alignDiffLast
+                                    bestTarget = candidate
+                                }
+                            }
+                        }
+
+                        if (bestTarget != null) {
+                            bestTarget.add(phrase)
+                        } else {
+                            layerSpatialClusters.add(SpatialCluster(phrase))
+                        }
+                    }
+                }
+
+                allSpatialClusters.addAll(layerSpatialClusters)
+            }
+
+            return allSpatialClusters
+                .sortedWith(
+                    compareBy<SpatialCluster> { it.firstLineIndex }
+                        .thenBy { it.minX }
+                        .thenBy { it.minY }
+                )
+                .map { spatial ->
+                    spatial.phrases.flatMap { phrase ->
+                        phrase.items
+                            .sortedWith(compareBy<StrokeMetrics> { it.firstTimestamp }.thenBy { it.left })
+                            .map { it.stroke }
+                    }
+                }
+        }
     }
 }

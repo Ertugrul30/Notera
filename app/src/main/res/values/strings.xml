@@ -15,6 +15,9 @@
     <string name="page_settings_theme">Kağıt Rengi</string>
     <string name="page_settings_spacing">Satır / Kare Aralığı</string>
     <string name="page_settings_margin_line">Sol Kenar Çizgisi</string>
+    <string name="page_settings_scroll_direction">Sayfa Geçiş Yönü</string>
+    <string name="page_scroll_vertical_continuous">Dikey Sürekli</string>
+    <string name="page_scroll_horizontal_book">Yatay Kitap</string>
 
     <!-- 3. Aşama: El Yazısı Tanıma ve Özel Font -->
     <string name="tool_auto_convert">Oto-Font (A→A)</string>
@@ -144,4 +147,9 @@
     <string name="settings_local_backup_restore">Yedek Yükle</string>
     <string name="settings_update_checking">Kontrol Ediliyor…</string>
     <string name="settings_update_check">Güncellemeleri Denetle</string>
+    <string name="settings_app_language_title">Uygulama Dili</string>
+    <string name="settings_app_language_subtitle">Arayüz dilini sistemden bağımsız olarak seçin</string>
+    <string name="settings_language_system">Sistem Varsayılanı</string>
+    <string name="settings_language_turkish">Türkçe</string>
+    <string name="settings_language_english">English</string>
 </resources>

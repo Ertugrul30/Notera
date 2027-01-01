@@ -100,6 +100,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     // --- 1. Görünüm ve Tema ---
     fun setThemeMode(mode: AppThemeMode) = viewModelScope.launch { settingsStore.setThemeMode(mode) }
     fun setUseDynamicColor(enabled: Boolean) = viewModelScope.launch { settingsStore.setUseDynamicColor(enabled) }
+    fun setAppLanguageTag(tag: String) {
+        val cleanTag = tag.trim()
+        SettingsDataStore.writePersistedLanguageTagSync(appContext, cleanTag)
+        viewModelScope.launch { settingsStore.setAppLanguageTag(cleanTag) }
+    }
     fun setDefaultPaperStyle(style: PaperStyle) = viewModelScope.launch { settingsStore.setDefaultPaperStyle(style) }
     fun setDefaultPageFormat(format: PageFormat) = viewModelScope.launch { settingsStore.setDefaultPageFormat(format) }
     fun setKeepScreenOn(enabled: Boolean) = viewModelScope.launch { settingsStore.setKeepScreenOn(enabled) }

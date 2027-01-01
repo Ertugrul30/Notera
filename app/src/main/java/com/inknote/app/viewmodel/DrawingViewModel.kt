@@ -2856,93 +2856,132 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
 
         _uiState.update { it.copy(isRecognizing = true, statusMessage = null) }
         try {
-        val result = recognitionManager.recognizeStrokes(targetStrokes)
-
-        result.onSuccess { recognizedText ->
-            val currentState = _uiState.value
-            val targetIds = targetStrokes.mapTo(HashSet()) { it.id }
-            val indexedRemoved = mutableListOf<IndexedStroke>()
-            val remainingStrokes = ArrayList<DrawingStroke>(currentState.strokes.size)
-
-            currentState.strokes.forEachIndexed { index, stroke ->
-                if (stroke.id in targetIds) {
-                    indexedRemoved.add(IndexedStroke(index = index, stroke = stroke))
-                } else {
-                    remainingStrokes.add(stroke)
-                }
-            }
-
-            if (indexedRemoved.isEmpty()) {
+            val clusters = HandwritingRecognitionManager.clusterStrokesForInPlaceConversion(targetStrokes)
+            if (clusters.isEmpty()) {
                 _uiState.update { it.copy(isRecognizing = false) }
                 return
             }
 
-            var minX = Float.POSITIVE_INFINITY
-            var minY = Float.POSITIVE_INFINITY
-            var maxY = Float.NEGATIVE_INFINITY
-            val strokeHeights = ArrayList<Float>(indexedRemoved.size)
-            for (item in indexedRemoved) {
-                val b = item.stroke.bounds
-                if (b.left < minX) minX = b.left
-                if (b.top < minY) minY = b.top
-                if (b.bottom > maxY) maxY = b.bottom
-                val h = b.height
-                if (h > 4f) strokeHeights.add(h)
+            // Her mekansal kümeyi ayrı ayrı tanı (el yazısı tam yazıldığı X/Y konumunda dönüşsün)
+            val recognizedClusters = ArrayList<Pair<List<DrawingStroke>, String>>(clusters.size)
+            var lastError: Throwable? = null
+            for (clusterStrokes in clusters) {
+                val result = recognitionManager.recognizeStrokes(clusterStrokes)
+                result.onSuccess { text ->
+                    if (text.isNotBlank()) {
+                        recognizedClusters.add(clusterStrokes to text)
+                    }
+                }.onFailure { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    lastError = error
+                }
             }
 
-            val dominantStroke = indexedRemoved.first().stroke
-            val placement = textBlockDelegate.computeOcrPlacement(
-                recognizedText = recognizedText,
-                minX = minX,
-                minY = minY,
-                maxY = maxY,
-                strokeHeights = strokeHeights,
-                dominantLayerId = dominantStroke.layerId,
-                existingBlocks = currentState.textBlocks,
-                pageFormat = currentState.pageFormat,
-                paperStyle = currentState.paperStyle,
-                customLineSpacingDp = currentState.customLineSpacingDp,
-                gridSnapStrength = currentState.gridSnapStrength,
-                useAutoFontSize = currentState.useAutoFontSize,
-                manualFontSizeSp = currentState.manualFontSizeSp,
-                screenDensity = currentScreenDensity
-            )
+            if (recognizedClusters.isEmpty()) {
+                _uiState.update {
+                    it.copy(
+                        isRecognizing = false,
+                        statusMessage = lastError?.localizedMessage ?: "El yazısı tanınamadı."
+                    )
+                }
+                return
+            }
 
-            val textBlock = ConvertedTextBlock(
-                text = recognizedText,
-                x = placement.x,
-                y = placement.y,
-                fontSize = placement.fontSizeSp,
-                fontFamilyName = currentState.selectedFont.name,
-                color = dominantStroke.color,
-                boxWidth = placement.boxWidth,
-                layerId = dominantStroke.layerId,
-                audioTimestampMs = dominantStroke.audioTimestampMs,
-                audioFilePath = dominantStroke.audioFilePath
-            )
+            val currentState = _uiState.value
+            val currentStrokeIndexById = HashMap<String, Int>(currentState.strokes.size)
+            val currentStrokeById = HashMap<String, DrawingStroke>(currentState.strokes.size)
+            currentState.strokes.forEachIndexed { index, stroke ->
+                currentStrokeIndexById[stroke.id] = index
+                currentStrokeById[stroke.id] = stroke
+            }
 
-            undoRedoManager.record(CanvasAction.ConvertToText(indexedRemoved, textBlock))
+            val allRemovedIds = HashSet<String>()
+            val allIndexedRemoved = mutableListOf<IndexedStroke>()
+            val createdBlocks = ArrayList<ConvertedTextBlock>(recognizedClusters.size)
+            val runningExistingBlocks = currentState.textBlocks.toMutableList()
+
+            for ((clusterStrokes, recognizedText) in recognizedClusters) {
+                val clusterIndexed = ArrayList<IndexedStroke>(clusterStrokes.size)
+                for (s in clusterStrokes) {
+                    val idx = currentStrokeIndexById[s.id] ?: continue
+                    val liveStroke = currentStrokeById[s.id] ?: continue
+                    if (allRemovedIds.add(liveStroke.id)) {
+                        clusterIndexed.add(IndexedStroke(index = idx, stroke = liveStroke))
+                    }
+                }
+                if (clusterIndexed.isEmpty()) continue
+
+                var minX = Float.POSITIVE_INFINITY
+                var minY = Float.POSITIVE_INFINITY
+                var maxY = Float.NEGATIVE_INFINITY
+                val strokeHeights = ArrayList<Float>(clusterIndexed.size)
+                for (item in clusterIndexed) {
+                    val b = item.stroke.bounds
+                    if (b.left < minX) minX = b.left
+                    if (b.top < minY) minY = b.top
+                    if (b.bottom > maxY) maxY = b.bottom
+                    val h = b.height
+                    if (h > 4f) strokeHeights.add(h)
+                }
+
+                val dominantStroke = clusterIndexed.first().stroke
+                val placement = textBlockDelegate.computeOcrPlacement(
+                    recognizedText = recognizedText,
+                    minX = minX,
+                    minY = minY,
+                    maxY = maxY,
+                    strokeHeights = strokeHeights,
+                    dominantLayerId = dominantStroke.layerId,
+                    existingBlocks = runningExistingBlocks,
+                    pageFormat = currentState.pageFormat,
+                    paperStyle = currentState.paperStyle,
+                    customLineSpacingDp = currentState.customLineSpacingDp,
+                    gridSnapStrength = currentState.gridSnapStrength,
+                    useAutoFontSize = currentState.useAutoFontSize,
+                    manualFontSizeSp = currentState.manualFontSizeSp,
+                    screenDensity = currentScreenDensity
+                )
+
+                val textBlock = ConvertedTextBlock(
+                    text = recognizedText,
+                    x = placement.x,
+                    y = placement.y,
+                    fontSize = placement.fontSizeSp,
+                    fontFamilyName = currentState.selectedFont.name,
+                    color = dominantStroke.color,
+                    boxWidth = placement.boxWidth,
+                    layerId = dominantStroke.layerId,
+                    audioTimestampMs = dominantStroke.audioTimestampMs,
+                    audioFilePath = dominantStroke.audioFilePath
+                )
+
+                allIndexedRemoved.addAll(clusterIndexed)
+                createdBlocks.add(textBlock)
+                runningExistingBlocks.add(textBlock)
+            }
+
+            if (allIndexedRemoved.isEmpty() || createdBlocks.isEmpty()) {
+                _uiState.update { it.copy(isRecognizing = false) }
+                return
+            }
+
+            val action: CanvasAction = if (createdBlocks.size == 1) {
+                CanvasAction.ConvertToText(allIndexedRemoved, createdBlocks.first())
+            } else {
+                CanvasAction.ConvertToTextBatch(allIndexedRemoved, createdBlocks)
+            }
+            undoRedoManager.record(action)
 
             _uiState.update { state ->
                 state.copy(
-                    strokes = remainingStrokes,
-                    textBlocks = state.textBlocks + textBlock,
+                    strokes = state.strokes.filterNot { it.id in allRemovedIds },
+                    textBlocks = state.textBlocks + createdBlocks,
                     isRecognizing = false,
                     canUndo = undoRedoManager.canUndo,
                     canRedo = false
                 )
             }
             scheduleAutoSave()
-        }.onFailure { error ->
-            if (error !is kotlinx.coroutines.CancellationException) {
-                _uiState.update {
-                    it.copy(
-                        isRecognizing = false,
-                        statusMessage = error.localizedMessage ?: "El yazısı tanınamadı."
-                    )
-                }
-            }
-        }
         } finally {
             _uiState.update { if (it.isRecognizing) it.copy(isRecognizing = false) else it }
         }
@@ -3554,8 +3593,9 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
 
     /**
      * Kement Silgisi (`EraserMode.LASSO`): Çizilen kapalı kement alanı içindeki veya kenarıyla
-     * kesişen tüm düzenlenebilir katman vuruşlarını tek bir Undo adımı (`CanvasAction.EraseStrokes`)
-     * olarak siler. `eraserHighlighterOnly` açıkken yalnızca `PenType.HIGHLIGHTER` vuruşlarını siler.
+     * kesişen tüm düzenlenebilir katman vuruşlarını ve (yalnızca fosforlu modu kapalıysa)
+     * fonta dönüştürülmüş metin bloklarını tek bir Undo adımı olarak siler.
+     * `eraserHighlighterOnly` açıkken yalnızca `PenType.HIGHLIGHTER` vuruşlarını siler.
      */
     fun eraseByLasso(polygonPoints: List<Offset>) {
         val state = _uiState.value
@@ -3577,8 +3617,28 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
             layers = state.layers,
             highlighterOnly = highlighterOnly
         )
+        val hitTextIds = if (!highlighterOnly && state.textBlocks.isNotEmpty()) {
+            LassoTool.selectItemsInPolygon(
+                polygon = polygonPoints,
+                strokes = emptyList(),
+                textBlocks = state.textBlocks,
+                images = emptyList(),
+                layers = state.layers,
+                filter = LassoFilter(
+                    includeHandwriting = false,
+                    includeHighlighter = false,
+                    includeText = true,
+                    includeImages = false,
+                    includeTapes = false,
+                    includeShapes = false,
+                    includeStickers = false
+                )
+            )?.textBlockIds.orEmpty()
+        } else {
+            emptySet()
+        }
 
-        if (hitStrokeIds.isEmpty()) {
+        if (hitStrokeIds.isEmpty() && hitTextIds.isEmpty()) {
             if (shouldAutoReturnToPrevious) {
                 _uiState.update { it.copy(activeTool = returnTool) }
             }
@@ -3596,10 +3656,36 @@ class DrawingViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
-        undoRedoManager.record(CanvasAction.EraseStrokes(removedStrokes = removedIndexed))
+        val removedTextBlocks = ArrayList<ConvertedTextBlock>(hitTextIds.size)
+        val remainingTextBlocks = ArrayList<ConvertedTextBlock>(state.textBlocks.size)
+        if (hitTextIds.isNotEmpty()) {
+            for (block in state.textBlocks) {
+                if (block.id in hitTextIds) {
+                    removedTextBlocks.add(block)
+                } else {
+                    remainingTextBlocks.add(block)
+                }
+            }
+        } else {
+            remainingTextBlocks.addAll(state.textBlocks)
+        }
+
+        if (removedTextBlocks.isNotEmpty()) {
+            undoRedoManager.record(
+                CanvasAction.EraseUniversal(
+                    removedStrokes = removedIndexed,
+                    removedTextBlocks = removedTextBlocks
+                )
+            )
+        } else {
+            undoRedoManager.record(CanvasAction.EraseStrokes(removedStrokes = removedIndexed))
+        }
+
         _uiState.update { s ->
             s.copy(
                 strokes = remainingStrokes,
+                textBlocks = remainingTextBlocks,
+                selectedTextBlockId = if (s.selectedTextBlockId in hitTextIds) null else s.selectedTextBlockId,
                 canUndo = undoRedoManager.canUndo,
                 canRedo = false,
                 activeTool = if (shouldAutoReturnToPrevious) returnTool else s.activeTool

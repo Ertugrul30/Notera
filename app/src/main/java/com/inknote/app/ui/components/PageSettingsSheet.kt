@@ -130,6 +130,98 @@ fun PageSettingsSheet(
                 }
             }
 
+            // --- 1b. Sayfa Geçiş Yönü (Dikey Sürekli / Yatay Kitap / Diğer Modlar) ---
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.page_settings_scroll_direction),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val orderedDirections = listOf(
+                    PageScrollDirection.VERTICAL,
+                    PageScrollDirection.HORIZONTAL_PAGED,
+                    PageScrollDirection.HORIZONTAL_CONTINUOUS,
+                    PageScrollDirection.DOUBLE_PAGE
+                ).filter { it in PageScrollDirection.entries }
+                orderedDirections.chunked(2).forEach { rowDirs ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowDirs.forEach { dir ->
+                            val selected = pageScrollDirection == dir
+                            val displayLabel = when (dir) {
+                                PageScrollDirection.VERTICAL -> stringResource(R.string.page_scroll_vertical_continuous)
+                                PageScrollDirection.HORIZONTAL_PAGED -> stringResource(R.string.page_scroll_horizontal_book)
+                                else -> dir.label
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(role = Role.RadioButton) {
+                                        onSelectPageScrollDirection(dir)
+                                    },
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                                    }
+                                ),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = displayLabel,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                            maxLines = 1
+                                        )
+                                        if (selected) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = dir.shortDesc,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        if (rowDirs.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
             // --- 2. Kağıt Stili ---
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(

@@ -39,6 +39,15 @@ sealed interface CanvasAction {
         val addedBlock: ConvertedTextBlock
     ) : CanvasAction
 
+    /**
+     * Birden fazla mekansal el yazısı kümesi tek bir dönüştürme adımında kendi konumlarına
+     * [ConvertedTextBlock] olarak yerleştirildi. Tek Geri Al tüm blokları kaldırıp vuruşları geri döndürür.
+     */
+    data class ConvertToTextBatch(
+        val removedStrokes: List<IndexedStroke>,
+        val addedBlocks: List<ConvertedTextBlock>
+    ) : CanvasAction
+
     /** Bir metin bloğunun içeriği klavyeyle düzenlendi. */
     data class EditTextBlock(
         val blockId: String,
