@@ -52,7 +52,7 @@
     <string name="editor_saving">Kaydediliyor…</string>
     <string name="pdf_share_chooser">PDF olarak paylaş</string>
 
-    <!-- R6: Genel Aksiyonlar & Diyaloglar -->
+    <!-- Genel Aksiyonlar & Diyaloglar -->
     <string name="action_close">Kapat</string>
     <string name="action_cancel">İptal</string>
     <string name="action_apply">Uygula</string>
@@ -65,7 +65,7 @@
     <string name="action_later">Sonra</string>
     <string name="action_show_all">Tümünü Göster</string>
 
-    <!-- R6: Ana Ekran (HomeScreen) -->
+    <!-- Ana Ekran (HomeScreen) -->
     <string name="home_settings">Ayarlar</string>
     <string name="home_import_document">Belge İçe Aktar</string>
     <string name="home_new_blank_note">Yeni Boş Not</string>
@@ -77,7 +77,7 @@
     <string name="home_pin_label">4 Haneli PIN</string>
     <string name="home_update_download">İndir ve Güncelle</string>
 
-    <!-- R6: Editör Ekranı (EditorScreen) -->
+    <!-- Editör Ekranı (EditorScreen) -->
     <string name="editor_open_in_new_tab">Yeni Sekmede Not Aç</string>
     <string name="editor_new_blank_note_plus">+ Yeni Boş Not</string>
     <string name="editor_open_new_note">Yeni Not Aç</string>
@@ -90,7 +90,33 @@
     <string name="editor_search_in_note">Not İçi Arama</string>
     <string name="editor_search_in_note_hint">Metin bloklarında ara…</string>
 
-    <!-- R6: Yüzen Araç Çubuğu & Popoverlar (FloatingEditorToolbar) -->
+    <!-- Editör Üst Çubuğu (EditorTopBar) -->
+    <string name="editor_close_split_pane">Yan Ekranı Kapat</string>
+    <string name="editor_edit_title">Başlığı Düzenle</string>
+    <string name="editor_status_recording">Kayıt • %1$s</string>
+    <string name="editor_status_playing">Dinleniyor • %1$s</string>
+    <string name="editor_reading_mode">Okuma Modu</string>
+    <string name="editor_reading_mode_off">Okuma Modunu Kapat</string>
+    <string name="editor_share_pdf">PDF Olarak Paylaş</string>
+    <string name="editor_export_png_paper">PNG Görsel (Kağıtlı)</string>
+    <string name="editor_export_png_transparent">PNG Görsel (Şeffaf Arka Plan)</string>
+    <string name="editor_more_tools">Diğer Araçlar</string>
+    <string name="editor_layers">Katmanlar</string>
+    <string name="editor_stop_recording">Ses Kaydını Durdur</string>
+    <string name="editor_start_recording">Ses Kaydı Başlat</string>
+    <string name="editor_recordings_count">Ses Kayıtları (%1$d)</string>
+    <string name="editor_virtual_ruler">Sanal Cetvel</string>
+    <string name="editor_outline">Anahat (İçindekiler)</string>
+    <string name="editor_scan_document">Belge Tara (Kamera)</string>
+    <string name="editor_ocr">Görsel / PDF Metin Oku (OCR)</string>
+    <string name="editor_tags">Etiketler (#Tags)</string>
+    <string name="editor_manage_split_screen">Bölünmüş Ekranı Yönet</string>
+    <string name="editor_split_screen">Bölünmüş Ekran</string>
+    <string name="editor_audio_record_long_press">Ses Kaydı (Uzun bas: Kayıtlar)</string>
+    <string name="editor_stop">Durdur</string>
+    <string name="editor_audio_recording">Ses Kaydı</string>
+
+    <!-- Yüzen Araç Çubuğu & Popoverlar (FloatingEditorToolbar) -->
     <string name="toolbar_tape_title">Çalışma Bandı (Ezber)</string>
     <string name="toolbar_tape_thickness">Şerit Kalınlığı</string>
     <string name="toolbar_tape_reveal_all">Tümünü Aç</string>
@@ -99,7 +125,7 @@
     <string name="toolbar_font_convert_now">Şimdi Fonta Çevir</string>
     <string name="toolbar_customize_title">Araç Çubuğunu Özelleştir</string>
 
-    <!-- R6: Ayarlar Ekranı (SettingsScreen) -->
+    <!-- Ayarlar Ekranı (SettingsScreen) -->
     <string name="settings_open_source_licenses">Açık Kaynak Lisansları</string>
     <string name="settings_splash_style_title">Başlangıç Animasyonu Stili</string>
     <string name="settings_custom_theme_title">Özel Renk Teması</string>
